@@ -68,6 +68,7 @@ docs/plans/
 /.agents/skills/
 
 /.opal.env
+/.account-details-dev/
 
 # Local Superpowers via skills CLI
 /skills-lock.json

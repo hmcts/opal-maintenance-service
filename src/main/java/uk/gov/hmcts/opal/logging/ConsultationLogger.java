@@ -1,0 +1,167 @@
+package uk.gov.hmcts.opal.logging;
+
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Component;
+import uk.gov.hmcts.opal.authorisation.MaintenanceUser;
+import uk.gov.hmcts.opal.common.logging.LogUtil;
+import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent;
+import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountApplicantIndividual;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountApplicantSummary;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountAtAGlanceResponse;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountSummaryAddress;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountSummaryContact;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountSummaryIndividual;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountSummaryParty;
+
+import java.time.Instant;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Stream;
+
+import static uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory.APPLICANT;
+import static uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory.RESPONDENT;
+
+/**
+ * Selects the Respondent and Applicant whose personal data is returned and publishes their internal audit event. The
+ * listener sends the Consultation log after commit; the event contains Party IDs and actor metadata only.
+ */
+@Component
+@RequiredArgsConstructor
+public class ConsultationLogger {
+
+    private final ApplicationEventPublisher publisher;
+
+    public void logConsultation(
+        Long respondentPartyId,
+        RespondentAccountAtAGlanceResponse response,
+        MaintenanceUser user,
+        Instant occurredAt
+    ) {
+        var partyIdsByCategory = resolve(respondentPartyId, response);
+        if (!partyIdsByCategory.isEmpty()) {
+            publisher.publishEvent(new RespondentAccountPersonalDataEvent(
+                user.userId(),
+                requestIp(user),
+                occurredAt,
+                LogUtil.getOrCreateOpalOperationId(),
+                partyIdsByCategory));
+        }
+    }
+
+    /**
+     * Selects participants from the response, which includes the Applicant Party ID but not the Respondent Party ID.
+     * Stored information excluded from the response must not cause a person to be logged as having been viewed.
+     *
+     * @param respondentPartyId stored Respondent Party ID
+     * @param response          mapped representation prepared for the caller
+     * @return Party IDs grouped by role, or an empty map when no individual's personal data is returned
+     */
+    private Map<ParticipantCategory, List<Long>> resolve(
+        Long respondentPartyId,
+        RespondentAccountAtAGlanceResponse response
+    ) {
+        Map<ParticipantCategory, List<Long>> partyIdsByCategory = new EnumMap<>(ParticipantCategory.class);
+
+        if (containsRespondentPersonalDetails(response)) {
+            partyIdsByCategory.put(
+                RESPONDENT, List.of(requirePartyId(respondentPartyId)));
+        }
+
+        var applicant = response.getApplicantAccountParty();
+        if (containsApplicantPersonalDetails(applicant)) {
+            partyIdsByCategory.put(
+                APPLICANT, List.of(Long.valueOf(applicant.getApplicantPartyId())));
+        }
+
+        return partyIdsByCategory;
+    }
+
+    private static boolean containsApplicantPersonalDetails(RespondentAccountApplicantSummary applicant) {
+        if (applicant != null && applicantPersonalDetailsPresent(applicant.getPartyDetails())) {
+            return true;
+        }
+        return false;
+    }
+
+
+    private static boolean containsRespondentPersonalDetails(RespondentAccountAtAGlanceResponse response) {
+        return personalDetailsPresent(response.getIndividualDetails())
+            || addressDetailsPresent(response.getAddressDetails())
+            || contactDetailsPresent(response.getContactDetails());
+    }
+
+    private static boolean applicantPersonalDetailsPresent(RespondentAccountSummaryParty party) {
+        return party != null
+            && isIndividual(party)
+            && personalDetailsPresent(party.getIndividualDetails());
+    }
+
+    private static boolean isIndividual(RespondentAccountSummaryParty party) {
+        return !Boolean.TRUE.equals(party.getOrganisation());
+    }
+
+    /**
+     * Prevents returning personal data that cannot be attributed to a Party in the Consultation log.
+     */
+    private static Long requirePartyId(Long id) {
+        if (id == null) {
+            throw new IllegalStateException("Returned personal data has no Party identifier");
+        }
+        return id;
+    }
+
+    private static boolean personalDetailsPresent(RespondentAccountSummaryIndividual value) {
+        return value != null
+            && any(
+                value.getTitle(),
+                value.getForenames(),
+                value.getSurname(),
+                value.getDateOfBirth(),
+                value.getRestrictPersonalInformation());
+    }
+
+    private static boolean personalDetailsPresent(RespondentAccountApplicantIndividual value) {
+        return value != null
+            && any(
+                value.getTitle(),
+                value.getForenames(),
+                value.getSurname(),
+                value.getRestrictPersonalInformation());
+    }
+
+    private static boolean addressDetailsPresent(RespondentAccountSummaryAddress value) {
+        return value != null
+            && any(
+                value.getAddressLine1(),
+                value.getAddressLine2(),
+                value.getAddressLine3(),
+                value.getAddressLine4(),
+                value.getAddressLine5(),
+                value.getPostcode(),
+                value.getCountryId(),
+                value.getCountryName());
+    }
+
+    private static boolean contactDetailsPresent(RespondentAccountSummaryContact value) {
+        return value != null && value.getPrimaryEmailAddress() != null;
+    }
+
+    private static boolean any(Object... values) {
+        // Presence matters: a returned false restriction flag is still information about the individual.
+        return Stream.of(values).anyMatch(Objects::nonNull);
+    }
+
+    private static String requestIp(MaintenanceUser user) {
+        if (user.ipAddress() != null && !user.ipAddress().isBlank()) {
+            return user.ipAddress();
+        }
+        return LogUtil.getCurrentRequest()
+            .map(HttpServletRequest::getRemoteAddr)
+            .orElse(null);
+    }
+}
