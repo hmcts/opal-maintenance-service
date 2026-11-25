@@ -11,6 +11,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jms.JmsException;
@@ -81,6 +82,15 @@ public class MaintenanceGlobalExceptionHandler {
     public ResponseEntity<ProblemDetail> handleJmsException(JmsException exception) {
         return problemResponse(HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable",
             "Messaging service is currently unavailable", "messaging-unavailable", null);
+    }
+
+    @ExceptionHandler(QueryTimeoutException.class)
+    public ResponseEntity<ProblemDetail> handleQueryTimeoutException(QueryTimeoutException exception) {
+        ProblemDetail problem = OpalProblemDetailFactory.createProblemDetail(
+            HttpStatus.REQUEST_TIMEOUT, "Request Timeout", "The request exceeded the database timeout",
+            "query-timeout", true, null, LOG
+        );
+        return OpalProblemDetailFactory.responseWithProblemDetail(HttpStatus.REQUEST_TIMEOUT, problem);
     }
 
     @ExceptionHandler(ResourceConflictException.class)
