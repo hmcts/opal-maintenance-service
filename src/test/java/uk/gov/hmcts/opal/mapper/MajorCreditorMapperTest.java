@@ -55,8 +55,8 @@ class MajorCreditorMapperTest {
         assertThat(item.getCountryName()).isEqualTo(JsonNullable.of("France"));
         assertThat(item.getContactName()).isEqualTo(JsonNullable.of("Contact"));
         assertThat(item.getContactEmail()).isEqualTo(JsonNullable.of("contact@example.test"));
-        assertThat(item.getActive()).isTrue();
-        assertThat(item.getCentralAuthority()).isFalse();
+        assertThat(item.isActive()).isTrue();
+        assertThat(item.isCentralAuthority()).isFalse();
     }
 
     @Test

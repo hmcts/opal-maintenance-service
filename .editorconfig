@@ -12,7 +12,7 @@ max_line_length = 120
 
 [*.java]
 indent_size = 4
-ij_continuation_indent_size = 4
+ij_continuation_indent_size = 6
 ij_java_align_multiline_parameters = true
 ij_java_align_multiline_parameters_in_calls = true
 ij_java_call_parameters_new_line_after_left_paren = true

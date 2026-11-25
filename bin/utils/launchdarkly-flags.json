@@ -1,6 +1,13 @@
 {
   "segments": {},
   "flags": {
+    "release-1c-rm-account-details": {
+      "key": "release-1c-rm-account-details",
+      "on": true,
+      "variations": [true, false],
+      "fallthrough": {"variation": 1},
+      "offVariation": 1
+    },
     "release-1a": {
       "key": "release-1a",
       "on": true,

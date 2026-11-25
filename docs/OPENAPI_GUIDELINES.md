@@ -21,6 +21,13 @@ external or unresolved references fail initialization.
 Treat these build locations as generated output. Do not edit or commit them.
 Do not maintain a second request schema under source resources.
 
+Generated boolean getters use the `is` prefix configured by `booleanGetterPrefix`
+in `build.gradle`. For example, Java callers use `isOrganisation()` and Jackson
+uses the explicit JSON property name `organisation`. The model keeps the boxed
+`Boolean` so validation can distinguish an unset required value from `false`.
+The template puts boolean constraints on the field so Hibernate Validator checks
+them when the getter returns a boxed value.
+
 The generated request envelope remains typed, with only the `Casefile` aggregate
 mapped to Jackson 3 `JsonNode`. Lifecycle date-time fields use `OffsetDateTime`;
 date-only fields remain `LocalDate`. The detailed Casefile OpenAPI schema remains
