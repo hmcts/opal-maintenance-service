@@ -31,7 +31,8 @@ public class RespondentAccountReadExceptionHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(RespondentAccountReadExceptionHandler.class);
     private static final List<PathPattern> READ_PATHS = List.of(
-        PathPatternParser.defaultInstance.parse("/respondent-accounts/{respondentAccountId}/at-a-glance")
+        PathPatternParser.defaultInstance.parse("/respondent-accounts/{respondentAccountId}/at-a-glance"),
+        PathPatternParser.defaultInstance.parse("/respondent-accounts/{respondentAccountId}/header-summary")
     );
 
     private final OpalGlobalExceptionHandler sharedHandler;
