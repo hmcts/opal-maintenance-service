@@ -44,7 +44,9 @@ import uk.gov.hmcts.opal.logging.integration.dto.PersonalDataProcessingCategory;
 import uk.gov.hmcts.opal.logging.integration.dto.PersonalDataProcessingLogDetails;
 import uk.gov.hmcts.opal.logging.integration.service.LoggingService;
 import uk.gov.hmcts.opal.mapper.RespondentAccountSummaryMapper;
+import uk.gov.hmcts.opal.mapper.RespondentAccountHeaderMapper;
 import uk.gov.hmcts.opal.repository.RespondentAccountSummaryRepository;
+import uk.gov.hmcts.opal.repository.RespondentAccountHeaderRepository;
 import uk.gov.hmcts.opal.service.RespondentAccountService;
 import uk.gov.hmcts.opal.support.DraftCasefileHttpFixture;
 import uk.hmcts.zephyr.automation.junit5.annotations.JiraEpic;
@@ -54,7 +56,9 @@ import javax.sql.DataSource;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -69,6 +73,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -86,13 +91,15 @@ import static uk.gov.hmcts.opal.authorisation.MaintenancePermission.SEARCH_AND_V
     "spring.jpa.open-in-view=false"
 })
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-@Sql(scripts = "/db/account-details/provisional-respondent-summary.sql",
+@Sql(scripts = {"/db/account-details/provisional-respondent-summary.sql",
+    "/db/account-details/provisional-respondent-header.sql"},
     executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS,
     config = @SqlConfig(transactionMode = SqlConfig.TransactionMode.ISOLATED))
 class RespondentAccountGetIntegrationTest extends BaseIntegrationTest {
 
     private static final String FLAG = "release-1c-rm-account-details";
     private static final String PATH = "/respondent-accounts/{id}/at-a-glance";
+    private static final String HEADER_PATH = "/respondent-accounts/{id}/header-summary";
     private static final String PRIVATE = "SYNTHETIC_PRIVATE_ACCOUNT_VALUE";
     private static final Instant NOW = Instant.parse("2026-03-01T00:00:00Z");
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -113,6 +120,10 @@ class RespondentAccountGetIntegrationTest extends BaseIntegrationTest {
     private RespondentAccountSummaryRepository repository;
     @MockitoSpyBean
     private RespondentAccountSummaryMapper mapper;
+    @MockitoSpyBean
+    private RespondentAccountHeaderRepository headerRepository;
+    @MockitoSpyBean
+    private RespondentAccountHeaderMapper headerMapper;
     @MockitoBean
     private LDClientInterface launchDarkly;
     @MockitoBean
@@ -122,6 +133,22 @@ class RespondentAccountGetIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void prepareOwnedProjection() {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update("DELETE FROM account_details_contract_fixture.respondent_header");
+            jdbc.update("""
+                DELETE FROM public.respondent_account_parties
+                 WHERE respondent_account_id IN (900001, 9007199254740993)
+                """);
+            jdbc.update("""
+                DELETE FROM public.respondent_accounts WHERE respondent_account_id IN (900001, 9007199254740993)
+                """);
+            jdbc.update("DELETE FROM public.parties WHERE party_id IN (900011, 9007199254740995)");
+            jdbc.update("DELETE FROM public.maintenance_applications WHERE application_id = 31001");
+            jdbc.update("DELETE FROM public.business_units WHERE business_unit_id = 31001");
+            jdbc.update("DELETE FROM public.countries WHERE country_id = 900021");
+            new ResourceDatabasePopulator(new ClassPathResource(
+                "db/account-details/provisional-respondent-header-data.sql")).execute(dataSource);
+        });
         jdbc.update("DELETE FROM account_details_contract_fixture.respondent_summary");
         new ResourceDatabasePopulator(new ClassPathResource(
             "db/account-details/provisional-respondent-summary-data.sql")).execute(dataSource);
@@ -129,7 +156,70 @@ class RespondentAccountGetIntegrationTest extends BaseIntegrationTest {
         when(clock.getZone()).thenReturn(ZoneOffset.UTC);
         when(launchDarkly.boolVariation(eq(FLAG), any(LDContext.class), eq(false))).thenReturn(true);
         when(logging.personalDataAccessLogAsync(any())).thenReturn(true);
-        clearInvocations(repository, logging, launchDarkly);
+        clearInvocations(repository, headerRepository, headerMapper, logging, launchDarkly);
+    }
+
+    @Test
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerProjectionReadsTheRespondentAssociationAndNativeTypes() {
+        jdbc.update("""
+            INSERT INTO public.respondent_account_parties
+                (respondent_account_party_id, respondent_account_id, associated_account_id, association_type)
+            VALUES (900104, 900001, 900041, 'Applicant'), (900105, 900001, 900071, 'Central Authority')
+            """);
+        jdbc.update("UPDATE account_details_contract_fixture.respondent_header SET respondent_title = 'Mr'");
+        var rows = headerRepository.findHeaders(900001L);
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.getRespondentAccountId()).isEqualTo(900001L);
+            assertThat(row.getRespondentAccountPartyId()).isEqualTo(900101L);
+            assertThat(row.getPartyId()).isEqualTo(900011L);
+            assertThat(row.getBusinessUnitId()).isEqualTo((short) 31001);
+            assertThat(row.getBusinessUnitCode()).isEqualTo("SYN1");
+            assertThat(row.getBusinessUnitName()).isEqualTo("Synthetic Header BU");
+            assertThat(row.getAccountNumber()).isEqualTo("SYNTHETIC-RESPONDENT");
+            assertThat(row.getVersionNumber()).isEqualTo(7L);
+            assertThat(row.getAccountStatus()).isEqualTo("L");
+            assertThat(row.getCasefileType()).isEqualTo("REMO In");
+            assertThat(row.getRespondentTitle()).isEqualTo("Mr");
+            assertThat(row.getRespondentForenames()).isEqualTo("Synthetic");
+            assertThat(row.getRespondentSurname()).isEqualTo("Respondent");
+            assertThat(row.getAccountBalance()).isEqualByComparingTo("123.45");
+            assertThat(row.getTotalArrears()).isEqualByComparingTo("67.89");
+            assertThat(row.getDateArrearsLastUpdated()).isEqualTo(LocalDateTime.parse("2026-02-28T23:59:58"));
+        });
+    }
+
+    @Test
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerProjectionRetainsMissingAssociation() {
+        jdbc.update("DELETE FROM public.respondent_account_parties WHERE respondent_account_id = 900001");
+        assertThat(headerRepository.findHeaders(900001L)).singleElement().satisfies(row -> {
+            assertThat(row.getRespondentAccountId()).isEqualTo(900001L);
+            assertThat(row.getRespondentAccountPartyId()).isNull();
+            assertThat(row.getPartyId()).isNull();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"association", "projection"})
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerProjectionBoundsAmbiguousRows(String duplicate) {
+        if (duplicate.equals("association")) {
+            jdbc.update("""
+                INSERT INTO public.respondent_account_parties
+                    (respondent_account_party_id, respondent_account_id, associated_account_id, association_type)
+                VALUES (900102, 900001, 900012, 'Respondent'), (900103, 900001, 900013, 'Respondent')
+                """);
+        } else {
+            jdbc.update("""
+                INSERT INTO account_details_contract_fixture.respondent_header (respondent_account_id, business_unit_id)
+                VALUES (900001, 31001), (900001, 31001)
+                """);
+        }
+        assertThat(headerRepository.findHeaders(900001L)).hasSize(2);
     }
 
     @Test
@@ -618,6 +708,377 @@ class RespondentAccountGetIntegrationTest extends BaseIntegrationTest {
             case "same-party" -> assertConsultations(List.of("900011", "900011"));
             default -> assertConsultations(List.of("900011"));
         }
+    }
+
+    @Test
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerReturnsCompleteResponseAndOneRespondentConsultation() throws Exception {
+        jdbc.update("""
+            INSERT INTO public.respondent_account_parties
+                (respondent_account_party_id, respondent_account_id, associated_account_id, association_type)
+            VALUES (900104, 900001, 900041, 'Applicant'), (900105, 900001, 900071, 'Central Authority')
+            """);
+        var response = successfulHeaderGet();
+        assertThat(response.get("respondent_account_id").asString()).isEqualTo("900001");
+        assertThat(response.get("respondent_account_party_id").asString()).isEqualTo("900101");
+        assertThat(response.get("party_id").asString()).isEqualTo("900011");
+        assertThat(response.get("version_number").asString()).isEqualTo("7");
+        assertThat(response.get("account_type").asString()).isEqualTo("Respondent");
+        assertThat(response.get("account_number").asString()).isEqualTo("SYNTHETIC-RESPONDENT");
+        assertThat(response.at("/business_unit/business_unit_id").asInt()).isEqualTo(31001);
+        assertThat(response.at("/business_unit/business_unit_code").asString()).isEqualTo("SYN1");
+        assertThat(response.at("/business_unit/business_unit_name").asString()).isEqualTo("Synthetic Header BU");
+        assertThat(response.at("/individual_details/forenames").asString()).isEqualTo("Synthetic");
+        assertThat(response.at("/individual_details/surname").asString()).isEqualTo("Respondent");
+        assertThat(response.get("individual_details").size()).isEqualTo(2);
+        assertThat(response.get("case_type").asString()).isEqualTo("REMO In");
+        assertThat(response.at("/account_status_reference/account_status_code").asString()).isEqualTo("L");
+        assertThat(response.at("/account_status_reference/account_status_display_name").asString()).isEqualTo("Live");
+        assertThat(new BigDecimal(response.at("/payment_state_summary/balance").toString()))
+            .isEqualByComparingTo("123.45");
+        assertThat(new BigDecimal(response.at("/payment_state_summary/arrears").toString()))
+            .isEqualByComparingTo("67.89");
+        assertThat(response.at("/payment_state_summary/date_arrears_last_updated").asString())
+            .isEqualTo("2026-02-28");
+        assertThat(response.get("enforcement_status_summary").isNull()).isTrue();
+        assertThat(response.get("has_outstanding_case_hearing").asBoolean()).isFalse();
+        verify(headerRepository).findHeaders(900001L);
+        verifyNoInteractions(repository);
+        assertConsultations(List.of("900011"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"disabled", "unavailable"})
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerDisabledAndUnavailableFlagsPreventAccountAccess(String state) throws Exception {
+        when(launchDarkly.boolVariation(eq(FLAG), any(LDContext.class), eq(false)))
+            .thenAnswer(invocation -> state.equals("unavailable") ? invocation.getArgument(2) : false);
+        mvc.perform(get(HEADER_PATH, 900001L).with(authentication(token())))
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.title").value("Feature Disabled"));
+        verifyNoInteractions(headerRepository, repository, logging);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"unauthenticated", "permission", "other-unit", "missing", "invalid", "zero", "negative",
+        "overflow", "accept", "database", "timeout", "preparation", "ambiguous-projection", "ambiguous-association",
+        "ambiguous-denied", "missing-association", "missing-version", "invalid-status", "invalid-case-type"})
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerRejectsFailedReadsWithoutPersonalDataLogging(String failure, CapturedOutput output) throws Exception {
+        var request = get(HEADER_PATH, 900001L).with(authentication(token()));
+        int expected;
+        switch (failure) {
+            case "unauthenticated" -> {
+                request = get(HEADER_PATH, 900001L);
+                expected = 401;
+            }
+            case "permission", "other-unit" -> {
+                request = get(HEADER_PATH, 900001L).with(authentication(failure.equals("permission")
+                    ? DraftCasefileHttpFixture.token((short) 31001)
+                    : DraftCasefileHttpFixture.token((short) 31002, SEARCH_AND_VIEW_ACCOUNTS)));
+                expected = 403;
+            }
+            case "missing" -> {
+                request = get(HEADER_PATH, 999999L).with(authentication(token()));
+                expected = 404;
+            }
+            case "invalid", "zero", "negative", "overflow" -> {
+                String id = switch (failure) {
+                    case "invalid" -> PRIVATE;
+                    case "zero" -> "0";
+                    case "negative" -> "-1";
+                    default -> "9223372036854775808";
+                };
+                request = get(HEADER_PATH, id).with(authentication(token()));
+                expected = 400;
+            }
+            case "accept" -> {
+                request.accept(MediaType.TEXT_PLAIN);
+                expected = 406;
+            }
+            case "database" -> {
+                doThrow(new DataAccessResourceFailureException(PRIVATE)).when(headerRepository).findHeaders(900001L);
+                expected = 503;
+            }
+            case "timeout" -> {
+                doThrow(new QueryTimeoutException(PRIVATE)).when(headerRepository).findHeaders(900001L);
+                expected = 408;
+            }
+            case "preparation" -> {
+                doThrow(new IllegalStateException(PRIVATE)).when(headerMapper).toResponse(any());
+                expected = 500;
+            }
+            case "ambiguous-projection", "ambiguous-denied" -> {
+                jdbc.update("""
+                    INSERT INTO account_details_contract_fixture.respondent_header
+                        (respondent_account_id, business_unit_id)
+                    VALUES (900001, 31001)
+                    """);
+                if (failure.equals("ambiguous-denied")) {
+                    request = get(HEADER_PATH, 900001L).with(authentication(
+                        DraftCasefileHttpFixture.token((short) 31002, SEARCH_AND_VIEW_ACCOUNTS)));
+                }
+                expected = failure.equals("ambiguous-denied") ? 403 : 500;
+            }
+            case "ambiguous-association" -> {
+                jdbc.update("""
+                    INSERT INTO public.respondent_account_parties
+                        (respondent_account_party_id, respondent_account_id, associated_account_id, association_type)
+                    VALUES (900102, 900001, 900012, 'Respondent')
+                    """);
+                expected = 500;
+            }
+            case "missing-association" -> {
+                jdbc.update("DELETE FROM public.respondent_account_parties WHERE respondent_account_id = 900001");
+                expected = 500;
+            }
+            case "missing-version" -> {
+                jdbc.update("UPDATE account_details_contract_fixture.respondent_header SET version_number = NULL");
+                expected = 500;
+            }
+            case "invalid-status", "invalid-case-type" -> {
+                String column = failure.equals("invalid-status") ? "account_status" : "casefile_type";
+                jdbc.update("UPDATE account_details_contract_fixture.respondent_header SET " + column + " = ?",
+                    PRIVATE);
+                expected = 500;
+            }
+            default -> throw new IllegalArgumentException("Unexpected test scenario");
+        }
+        int logStart = output.getAll().length();
+        String body = mvc.perform(request).andExpect(status().is(expected))
+            .andExpect(header().doesNotExist("ETag")).andExpect(jsonPath("$.operation_id").isNotEmpty())
+            .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain(PRIVATE, "Synthetic", "example.invalid");
+        assertThat(output.getAll().substring(logStart)).doesNotContain(PRIVATE, "Synthetic address");
+        verifyNoInteractions(logging, repository);
+        if (failure.startsWith("ambiguous")) {
+            verifyNoInteractions(headerMapper);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"account_number", "business_unit_code", "business_unit_name", "account_status",
+        "respondent_forenames", "respondent_surname", "account_balance", "total_arrears", "date_arrears_last_updated"})
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerIncompleteStoredDataFailsBeforeConsultation(String column, CapturedOutput output) throws Exception {
+        String privateTitle = "SYNTHETIC_PRIVATE";
+        jdbc.update("UPDATE account_details_contract_fixture.respondent_header SET respondent_title = ?", privateTitle);
+        jdbc.update("UPDATE account_details_contract_fixture.respondent_header SET " + column + " = NULL");
+        int logStart = output.getAll().length();
+        String body = mvc.perform(get(HEADER_PATH, 900001L).with(authentication(token())))
+            .andExpect(status().isInternalServerError()).andExpect(header().doesNotExist("ETag"))
+            .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain(privateTitle, "Synthetic", "example.invalid");
+        assertThat(output.getAll().substring(logStart)).doesNotContain(privateTitle);
+        verifyNoInteractions(logging);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"REMO In,0.00,-12.34,2024-02-29T23:59:59,2024-02-29",
+        "REMO Out,-123.45,0.00,2026-03-01T00:00:00,2026-03-01",
+        "REMO Out (CMS),123.45,67.89,2026-02-28T23:59:58,2026-02-28",
+        ",123.45,67.89,2026-02-28T23:59:58,2026-02-28"})
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerPreservesNullCaseTypeAndStoredFinancialValues(
+        String caseType, String balance, String arrears, String timestamp, String date
+    ) throws Exception {
+        jdbc.update("""
+            UPDATE account_details_contract_fixture.respondent_header SET casefile_type = ?, account_balance = ?,
+                total_arrears = ?, date_arrears_last_updated = ?, account_status = 'C', respondent_title = 'Mx'
+            """, caseType, new BigDecimal(balance), new BigDecimal(arrears), LocalDateTime.parse(timestamp));
+        var response = successfulHeaderGet();
+        assertThat(new BigDecimal(response.at("/payment_state_summary/balance").toString()))
+            .isEqualByComparingTo(balance);
+        assertThat(new BigDecimal(response.at("/payment_state_summary/arrears").toString()))
+            .isEqualByComparingTo(arrears);
+        assertThat(response.at("/payment_state_summary/date_arrears_last_updated").asString()).isEqualTo(date);
+        assertThat(response.at("/account_status_reference/account_status_display_name").asString())
+            .isEqualTo("Completed");
+        assertThat(response.at("/account_status_reference/account_status_code").asString()).isEqualTo("C");
+        assertThat(response.get("individual_details").size()).isEqualTo(3);
+        assertThat(response.at("/individual_details/title").asString()).isEqualTo("Mx");
+        if (caseType == null) {
+            assertThat(response.get("case_type").isNull()).isTrue();
+        } else {
+            assertThat(response.get("case_type").asString()).isEqualTo(caseType);
+        }
+        assertConsultations(List.of("900011"));
+    }
+
+    @Test
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerPreservesLargeDistinctIdsAndGoverningVersion() throws Exception {
+        jdbc.update("""
+            INSERT INTO public.parties (party_id, forenames, surname, address_line_1,
+                restrict_personal_information, country_id, account_type)
+            VALUES (9007199254740995, 'Synthetic', 'Respondent', 'Synthetic address', FALSE, 900021, 'Respondent')
+            """);
+        jdbc.update("""
+            INSERT INTO public.respondent_accounts (respondent_account_id, business_unit_id, account_number,
+                application_id, account_balance, orders_balance, orders_amount, payment_period, total_arrears,
+                account_status, last_movement_date, date_arrears_last_updated, allow_cheques, cheque_clearance_period,
+                credit_trans_clearance_period, casefile_type, interest_flag, indexation, payment_arrangement,
+                version_number)
+            VALUES (9007199254740993, 31001, 'SYN-HDR-LARGE', 31001, 123.45, 0, 0, 'Monthly', 67.89,
+                'L', TIMESTAMP '2026-02-28 23:59:58', TIMESTAMP '2026-02-28 23:59:58', FALSE, 0,
+                0, 'REMO In', FALSE, 'None', 'Court', 9007199254740996)
+            """);
+        jdbc.update("""
+            INSERT INTO public.respondent_account_parties
+                (respondent_account_party_id, respondent_account_id, associated_account_id, association_type)
+            VALUES (9007199254740994, 9007199254740993, 9007199254740995, 'Respondent')
+            """);
+        jdbc.update("""
+            UPDATE account_details_contract_fixture.respondent_header
+               SET respondent_account_id = 9007199254740993, version_number = 9007199254740996
+            """);
+        String body = mvc.perform(get(HEADER_PATH, 9007199254740993L).with(authentication(token()))
+                .header("X-User-IP", "192.0.2.1"))
+            .andExpect(status().isOk()).andExpect(header().string("ETag", "\"9007199254740996\""))
+            .andReturn().getResponse().getContentAsString();
+        var response = JSON.readTree(body);
+        assertThat(response.get("respondent_account_id").asString()).isEqualTo("9007199254740993");
+        assertThat(response.get("respondent_account_party_id").asString()).isEqualTo("9007199254740994");
+        assertThat(response.get("party_id").asString()).isEqualTo("9007199254740995");
+        assertThat(response.get("version_number").asString()).isEqualTo("9007199254740996");
+        assertConsultations(List.of("9007199254740995"));
+    }
+
+    @Test
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerReadRollbackSuppressesExternalPublication() {
+        assertHeaderReadCompletionControlsPublication(true);
+    }
+
+    @Test
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerCommittedReadPublishesOnlyAfterTheTransactionCommits() {
+        assertHeaderReadCompletionControlsPublication(false);
+    }
+
+    private void assertHeaderReadCompletionControlsPublication(boolean rollback) {
+        SecurityContextHolder.getContext().setAuthentication(token());
+        try {
+            var transaction = new TransactionTemplate(transactionManager);
+            transaction.setReadOnly(true);
+            transaction.executeWithoutResult(txStatus -> {
+                assertThat(service.getHeaderSummary(900001L).version()).isEqualTo(7L);
+                verify(headerRepository).findHeaders(900001L);
+                verifyNoInteractions(logging);
+                if (rollback) {
+                    txStatus.setRollbackOnly();
+                }
+            });
+            if (rollback) {
+                verifyNoInteractions(logging);
+            } else {
+                verify(logging).personalDataAccessLogAsync(any());
+            }
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerPublicationFailurePreservesResponseAndDoesNotRepeatRead(boolean throwsException)
+        throws Exception {
+        if (throwsException) {
+            when(logging.personalDataAccessLogAsync(any())).thenThrow(new IllegalStateException(PRIVATE));
+        } else {
+            when(logging.personalDataAccessLogAsync(any())).thenReturn(false);
+        }
+        // Capture emitted events directly rather than racing the asynchronous console appender.
+        Logger logger = (Logger) LoggerFactory.getLogger(RespondentAccountPersonalDataLoggingListener.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertThat(successfulHeaderGet().get("version_number").asString()).isEqualTo("7");
+            verify(headerRepository).findHeaders(900001L);
+            verify(logging).personalDataAccessLogAsync(any());
+            verifyNoInteractions(repository);
+            assertThat(appender.list).singleElement().satisfies(entry -> {
+                assertThat(entry.getLevel()).isEqualTo(Level.ERROR);
+                assertThat(entry.getFormattedMessage())
+                    .contains("publication failed", "View Account Details - Respondent", "operation_id=")
+                    .doesNotContain(PRIVATE, "Synthetic", "1988-02-29");
+                assertThat(entry.getThrowableProxy()).isNull();
+            });
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"7\"", "W/\"7\""})
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerNotModifiedDoesNotRecordPersonalDataReturned(String etag) throws Exception {
+        mvc.perform(get(HEADER_PATH, 900001L).with(authentication(token())).header("If-None-Match", etag))
+            .andExpect(status().isNotModified()).andExpect(header().string("ETag", "\"7\""))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(""));
+        verifyNoInteractions(logging);
+    }
+
+    @Test
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerHeadDoesNotRecordPersonalDataReturned() throws Exception {
+        mvc.perform(head(HEADER_PATH, 900001L).with(authentication(token())))
+            .andExpect(status().isOk()).andExpect(header().string("ETag", "\"7\""));
+        verifyNoInteractions(logging);
+    }
+
+    @Test
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerDifferentConditionalVersionReturnsBodyAndRecordsConsultation() throws Exception {
+        mvc.perform(get(HEADER_PATH, 900001L).with(authentication(token()))
+                .header("If-None-Match", "\"6\"").header("X-User-IP", "192.0.2.1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.version_number").value("7"));
+        assertConsultations(List.of("900011"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"text/plain", "application/problem+json"})
+    @JiraStory("PO-11780")
+    @JiraEpic("PO-6507")
+    void headerRejectsUnsupportedAcceptBeforeAccountAccess(String accept) throws Exception {
+        var response = mvc.perform(get(HEADER_PATH, 900001L).with(authentication(token())).accept(accept))
+            .andExpect(status().isNotAcceptable())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(header().doesNotExist("ETag"))
+            .andExpect(jsonPath("$.type").value("https://hmcts.gov.uk/problems/not-acceptable"))
+            .andExpect(jsonPath("$.title").value("Not Acceptable"))
+            .andExpect(jsonPath("$.detail").value("The requested media type cannot be produced by the server"))
+            .andExpect(jsonPath("$.status").value(406))
+            .andExpect(jsonPath("$.instance").isNotEmpty())
+            .andExpect(jsonPath("$.operation_id").isNotEmpty())
+            .andExpect(jsonPath("$.retriable").value(false))
+            .andExpect(jsonPath("$.individual_details").doesNotExist())
+            .andReturn().getResponse();
+        assertThat(response.getHeader("operation_id")).isNotBlank();
+        assertThat(response.getContentAsString()).contains(response.getHeader("operation_id"));
+        verifyNoInteractions(headerRepository, repository, logging);
+    }
+
+    private JsonNode successfulHeaderGet() throws Exception {
+        String body = mvc.perform(get(HEADER_PATH, 900001L).with(authentication(token()))
+                .header("X-User-IP", "192.0.2.1"))
+            .andExpect(status().isOk()).andExpect(header().string("ETag", "\"7\""))
+            .andReturn().getResponse().getContentAsString();
+        return JSON.readTree(body);
     }
 
     private JsonNode successfulGet() throws Exception {
