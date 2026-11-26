@@ -89,6 +89,15 @@ sufficient validation.
 - Keep controller-facing request and response models separate from persistence,
   legacy, and downstream-client models. Map deliberately when data crosses a
   layer or integration boundary.
+- Every public mapper method must represent a conversion across a component
+  boundary. For database reads, map the database representation to DTOs for JSON
+  serialization. Keep simple intermediate mapping private; protected MapStruct
+  generation hooks are implementation details. Keep business validation,
+  persistence and orchestration outside the mapper.
+- Make validation, distinct data preparation and mapping explicit in the service
+  flow. An assembler must perform its own preparation responsibility rather than
+  hide calls to a mapper. Remove an assembler when its remaining work is only
+  constructing the response representation.
 - Keep Spring configuration explicit and narrowly scoped. Preserve conditional
   behaviour and environment-variable overrides when changing beans or
   properties.
@@ -125,6 +134,11 @@ sufficient validation.
   read-only transactions for read flows where appropriate.
 - Keep database access out of controllers. Make query, locking, and failure
   behaviour explicit at the persistence boundary.
+- On reads, use targeted integrity/business checks rather than repeating rules
+  already enforced by database constraints or configured response-schema validation.
+  Map present optional data so incomplete records fail appropriately instead of
+  silently disappearing from the response. Do not assume nullable fields or
+  conditional business rules are enforced by the database.
 - Default new JPA associations to lazy loading and fetch the graph required by
   each use case deliberately. Avoid unbounded reads and accidental per-row query
   patterns.

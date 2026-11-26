@@ -4,18 +4,20 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.ServletWebRequest;
 import uk.gov.hmcts.opal.authorisation.MaintenanceUserService;
-import uk.gov.hmcts.opal.common.logging.LogUtil;
 import uk.gov.hmcts.opal.dto.VersionedResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountAtAGlanceResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountHeaderResponse;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyResponse;
 import uk.gov.hmcts.opal.logging.ConsultationLogger;
 import uk.gov.hmcts.opal.mapper.RespondentAccountSummaryMapper;
 import uk.gov.hmcts.opal.mapper.RespondentAccountHeaderMapper;
+import uk.gov.hmcts.opal.mapper.RespondentAccountPartyMapper;
+import uk.gov.hmcts.opal.repository.RespondentAccountPartyRepository;
 import uk.gov.hmcts.opal.repository.RespondentAccountHeaderRepository;
 import uk.gov.hmcts.opal.repository.RespondentAccountSummaryRepository;
 import uk.gov.hmcts.opal.validator.RespondentAccountResponseValidator;
+import uk.gov.hmcts.opal.validator.RespondentPartyValidator;
 
 import java.time.Clock;
 import java.time.LocalDate;
@@ -27,8 +29,11 @@ import static uk.gov.hmcts.opal.authorisation.MaintenancePermission.SEARCH_AND_V
 @RequiredArgsConstructor
 public class RespondentAccountService {
 
-    private final RespondentAccountSummaryRepository repository;
+    private final RespondentAccountSummaryRepository summaryRepository;
     private final RespondentAccountHeaderRepository headerRepository;
+    private final RespondentAccountPartyRepository partyRepository;
+    private final RespondentPartyValidator partyValidator;
+    private final RespondentAccountPartyMapper partyMapper;
     private final MaintenanceUserService userService;
     private final RespondentAccountSummaryMapper mapper;
     private final RespondentAccountHeaderMapper headerMapper;
@@ -38,7 +43,7 @@ public class RespondentAccountService {
 
     @Transactional(readOnly = true)
     public VersionedResponse<RespondentAccountAtAGlanceResponse> getAtAGlance(Long respondentAccountId) {
-        var respondentAccountSummaryRows = repository.findSummaries(respondentAccountId);
+        var respondentAccountSummaryRows = summaryRepository.findSummaries(respondentAccountId);
         if (respondentAccountSummaryRows.isEmpty()) {
             throw new EntityNotFoundException("Respondent account not found");
         }
@@ -96,20 +101,42 @@ public class RespondentAccountService {
         var response = headerMapper.toResponse(headerRow);
         responseValidator.validate(response);
 
-        // HEAD and matching conditional GETs return no personal-data body to record as viewed.
-        if (returnsHeaderBody(headerRow.getVersionNumber())) {
-            consultationLogger.logConsultation(response, authorisedUser, now);
-        }
+        consultationLogger.logConsultation(response, authorisedUser, now);
 
         return new VersionedResponse<>(response, headerRow.getVersionNumber());
     }
 
-    private static boolean returnsHeaderBody(long version) {
-        // Evaluate MVC's body decision before commit; the request-only wrapper does not change the HTTP response.
-        return LogUtil.getCurrentRequest()
-            .map(request -> !"HEAD".equals(request.getMethod())
-                && !new ServletWebRequest(request).checkNotModified("\"" + version + "\""))
-            .orElse(true);
+    @Transactional(readOnly = true)
+    public VersionedResponse<RespondentAccountPartyResponse> getParty(Long respondentAccountId) {
+        var partyRows = partyRepository.findParty(respondentAccountId);
+        if (partyRows.isEmpty()) {
+            throw new EntityNotFoundException("Respondent account not found");
+        }
+
+        // As for the summaries, permission denial takes precedence over invalid stored data.
+        var partyRow = partyRows.getFirst();
+        final var authorisedUser = userService.requireAuthorisedUser(
+            partyRow.getBusinessUnitId(),
+            SEARCH_AND_VIEW_ACCOUNTS);
+
+        if (partyRow.getRespondentAccountPartyId() == null) {
+            throw new EntityNotFoundException("Respondent account party not found");
+        }
+
+        var now = clock.instant();
+        var today = LocalDate.ofInstant(now, ZoneOffset.UTC);
+
+        // Check source-only invariants; required fields and value constraints belong to the response schema.
+        partyValidator.validate(partyRows, today);
+        var response = partyMapper.toResponse(partyRows, today);
+        responseValidator.validate(response);
+
+        // The response supplies the Party ID; employer and third-party source keys remain internal.
+        consultationLogger.logConsultation(
+            partyRow.getJoinedDebtorDetailId(), partyRow.getJoinedThirdPartyContactId(),
+            response, authorisedUser, now);
+
+        return new VersionedResponse<>(response, partyRow.getVersionNumber());
     }
 
 }
