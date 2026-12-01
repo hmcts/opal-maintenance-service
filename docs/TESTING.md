@@ -1151,7 +1151,11 @@ outcomes:
 - The [common explicit procedure handler](DATABASE_MIGRATIONS.md#exception-messages-and-defaults),
   including deliberate integrity errors and native failures retaining their
   original SQLSTATE and applicable diagnostic fields. Neither may become a
-  successful return. An agreed translation has its own explicit expectations.
+  successful return. Assert the returned SQLSTATE and applicable diagnostics
+  independently of the notice, for example by reading stacked diagnostics in
+  the caller. Check that an agreed local translation reaches the recognised
+  branch and that the same native SQLSTATE from an unrelated object at that
+  operation keeps its original diagnostics.
 - The declared affected-row scope.
 - Repeat-call and idempotency behaviour where applicable.
 - Participation in caller-controlled rollback and atomicity at the declared
@@ -1185,9 +1189,15 @@ dependency rather than treating removal of database assertions as coverage.
 Unchanged rethrow preserves original messages, details, hints, and context; it
 does not sanitise them. Verify caller response and log handling separately with
 synthetic markers before claiming protection against diagnostic disclosure.
-The common handler emits no additional routine-level log. Any backend context
-must use only agreed non-sensitive fields and have its own assertions; native
-server logging and pre-entry binding failures are separate concerns.
+Using synthetic inputs and a client that receives `NOTICE` messages, verify
+that each exercised handler branch emits exactly one notice. Check the fixed
+routine name, SQLSTATE and controlled message for the recognised branch, and
+the fixed routine name and SQLSTATE alone for the unexpected branch, even when
+the exception contains a synthetic sensitive marker. Inspect the notice message
+body separately from client/server rendering and any automatically attached
+context. The rethrown exception can still carry the original marker. Backend
+response and log handling need their own assertions. Native server logging and
+pre-entry binding failures remain separate concerns.
 
 DB-10 owns reusable assertion mechanics,
 command-failing output, and evidence formatting rather than DB-06 duplicating
