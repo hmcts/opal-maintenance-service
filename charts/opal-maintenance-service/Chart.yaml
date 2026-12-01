@@ -3,12 +3,12 @@ appVersion: "1.0"
 description: A Helm chart for opal-maintenance-service App
 name: opal-maintenance-service
 home: https://github.com/hmcts/opal-maintenance-service
-version: 0.0.33
+version: 0.0.34
 maintainers:
   - name: HMCTS Opal Team
 dependencies:
   - name: java
-    version: 6.1.1
+    version: 6.1.2
     repository: 'oci://hmctsprod.azurecr.io/helm'
   - name: opal-user-service
     version: 0.0.62
