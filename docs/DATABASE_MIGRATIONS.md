@@ -136,10 +136,17 @@ BEGIN
 
 EXCEPTION
     WHEN OTHERS THEN
+        RAISE NOTICE
+            'Unexpected error in <schema>.<procedure_name>: SQLSTATE %',
+            SQLSTATE;
+
         RAISE;
 END;
 ```
 
+Replace the routine-name placeholder with the fixed, schema-qualified procedure
+name. Add the recognised-business-error branch below when the routine has
+recognised business errors to handle.
 Use this shape when amending an existing procedure under an agreed contract,
 through a forward migration where its current definition is immutable. This
 does not require retrofitting every historical procedure or function. See
@@ -240,29 +247,50 @@ them to both functions and procedures; do not reformat applied migrations.
 
 ### Exception messages and defaults
 
-- New Maintenance stored procedures include the explicit outer
-  `EXCEPTION WHEN OTHERS THEN RAISE;` block shown in the
-  [body example](#stored-procedure-and-function-template). Preserve and rethrow
-  existing failures unless a documented routine contract requires a deliberate
-  translation. The standard block emits no additional routine-level log and
-  does not reconstruct errors or maintain diagnostic-field allowlists.
+- New Maintenance stored procedures include the explicit outer notice-and-rethrow
+  handler shown in the [body example](#stored-procedure-and-function-template).
+  Keep the outer handler to recognised business errors, when applicable, and
+  `WHEN OTHERS`. Both branches end with bare `RAISE;`. Existing procedures adopt
+  this pattern through separately scoped forward changes, not edits to applied
+  migrations. A routine-specific departure needs a documented contract.
+- For recognised business errors, emit one concise `NOTICE` containing a fixed
+  procedure name, the original SQLSTATE and the controlled business-error
+  message, then rethrow unchanged. List the exact recognised codes for that
+  routine, including any locally translated codes. Only include messages whose
+  originating definitions and call paths have been checked for safe content;
+  a custom code alone does not make `SQLERRM` safe to repeat. Do not recognise
+  every code in an allocation block or treat every `P0001` as a known business
+  condition. If an existing message is unsafe, retain code-only notice content
+  until its message contract is corrected in the scoped delivery.
+- In `WHEN OTHERS`, emit one concise `NOTICE` containing only a fixed procedure
+  name and the original SQLSTATE, then rethrow unchanged. Do not add `SQLERRM`,
+  DETAIL, hints, payloads or values from arguments to that notice. Do not print
+  a separate detail notice or retrieve stacked diagnostics solely to rethrow.
 - A bare `RAISE;` preserves the original SQLSTATE, message and diagnostic fields.
+  It retains available failure context, including routine/statement locations;
+  it does not manufacture missing fields or collect identifiers from local
+  variables. Put contractually required safe identifiers into the originating
+  business error deliberately, normally in DETAIL.
   Including a caught SQLSTATE only in replacement message text does not preserve
-  its code: a new `RAISE EXCEPTION` defaults to `P0001`. For an agreed translation
-  that retains the original code, set `ERRCODE` explicitly and preserve the
-  diagnostic fields required by that contract. Use `GET STACKED DIAGNOSTICS`
-  only for a justified additional operation.
+  its code: a new `RAISE EXCEPTION` defaults to `P0001`. Do not reconstruct an
+  unexpected exception merely to add a procedure label, even with its original
+  code copied into `ERRCODE`; that still creates a replacement exception.
 - Unchanged rethrow does not sanitise PostgreSQL messages, details, hints or
   context. Replacing a sanitising wrapper with the common block changes the
   diagnostic exposure contract even when the SQLSTATE is unchanged. Record that
   change and verify caller response/log handling separately; do not claim that
   raw diagnostics have been stripped. Native database/server logging and errors
   during pre-entry parameter binding remain separate concerns.
-- Backend services own safe contextual logging, transaction boundaries and
-  run-status outcomes. Where context is needed, use only an agreed fixed routine
-  name, operation label and SQLSTATE; never interpolate payloads, author values,
-  free text, `SQLERRM`, details or hints into new contextual logs. Required caller
-  response and logging coverage must be evidenced rather than assumed.
+- Notices aid reading SQL harness output; they do not replace exceptions or
+  establish application logging. Client and server message thresholds and
+  verbosity determine whether notices, SQLSTATE and context are displayed.
+  Do not promise a one-line server log or suppress exception context to make a
+  notice shorter. Backend services own public responses, safe application
+  logging, transaction boundaries, retries of the service operation and
+  run/publication status updates. For failure context in application logs, use
+  only the agreed fixed routine name, operation label and SQLSTATE. Keep
+  payloads, author values, free text, `SQLERRM`, details and hints out of those
+  logs. Evidence caller response and logging coverage separately.
 - `WHEN OTHERS` excludes cancellation and assertion failures, which propagate
   naturally. Do not replace them with a generic business error. A caught failure
   rolls back database writes within the exception block; this does not transfer
@@ -270,15 +298,65 @@ them to both functions and procedures; do not reformat applied migrations.
   can still leave gaps.
 - Build deliberately new business-error messages with `FORMAT()`, using the
   routine name and failed operation plus only contractually required safe
-  identifiers. Never turn a failure into a successful return. For a new business
-  exception using the default `P0001`, omit `ERRCODE`; specify a condition or code
-  when its documented contract requires another SQLSTATE. Keep tests explicit
-  about the expected code and distinguish these errors from unchanged rethrows.
+  identifiers. Keep message and detail free of secrets, personal data, payloads
+  and uncontrolled free text. Never turn a failure into a successful return.
+  For new RM custom errors, use the
+  [Error Codes - RM DB register](https://hmcts.atlassian.net/wiki/spaces/PO/pages/399871660/Error+Codes+-+RM+DB)
+  as the numbering and allocation authority. Allocate and record individual
+  codes during development before using them in implementation; design and
+  ticket drafts may identify the condition with allocation pending. A reserved
+  block is not an individual allocation. Do not copy ranges into skills or infer
+  an available code from neighbouring SQL. Preserve existing error contracts
+  until a separately agreed change; this guidance does not allocate or renumber
+  CCF or Check & Validate errors. For a retained default-`P0001` contract, omit
+  redundant `ERRCODE`. Keep tests explicit about expected codes and distinguish
+  deliberately raised errors from unchanged rethrows.
 - Omit routine declaration clauses that only restate PostgreSQL defaults,
   including `VOLATILE`, `CALLED ON NULL INPUT` and `SECURITY INVOKER`, when
   omission preserves the approved effective behaviour. Preserve required
   non-default settings and verify the effective properties when replacing an
   existing routine.
+
+The outer handler has this shape when recognised business errors exist. Replace
+all angle-bracket placeholders, including each code, with evidenced values;
+this excerpt allocates no error codes:
+
+```sql
+EXCEPTION
+    WHEN SQLSTATE '<allocated_code_1>' OR SQLSTATE '<allocated_code_2>' THEN
+        RAISE NOTICE 'Error in <schema>.<procedure_name>: SQLSTATE % - %',
+            SQLSTATE, SQLERRM;
+
+        RAISE;
+    WHEN OTHERS THEN
+        RAISE NOTICE 'Unexpected error in <schema>.<procedure_name>: SQLSTATE %',
+            SQLSTATE;
+
+        RAISE;
+END;
+```
+
+#### Local native-to-business translations
+
+Only translate a native failure when the routine contract defines a distinct
+business condition that the caller needs. Put a small inner
+`BEGIN ... EXCEPTION ... END` block around the specific operation. Catch the
+native condition there and check its relevant object identity, for example
+schema/table/constraint for a particular foreign key, using
+`GET STACKED DIAGNOSTICS`. Translate only the intended failure; use bare `RAISE;`
+for unrelated failures. This is intentional replacement, so document the new
+SQLSTATE, message and safe detail rather than claiming every native diagnostic
+survives.
+
+Include the translated code in the outer recognised-business-error list. The
+inner handler raises it to the enclosing block, whose recognised branch emits
+the business notice and rethrows. Raising a new error inside an outer handler
+does not send it through a sibling branch of that same handler. Do not add
+separate outer branches for every native PostgreSQL error type.
+
+Native failures that need no translation use the common catch-all. This keeps
+native retry classifications intact and does not add prechecks for constraints
+that already enforce the required integrity.
 
 The following terminal allocation-collision example is a deliberate,
 contract-specific `P0001` exhaustion error after retrying a native collision.
