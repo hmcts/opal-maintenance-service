@@ -2,10 +2,103 @@ openapi: 3.1.1
 info:
   title: Opal Maintenance Service
   version: 1.0.0
-  description: Respondent Account Header, At a Glance and Party reads
+  description: Respondent Account Header, At a Glance and Party reads and complete Party replacement
 
 paths:
   /respondent-accounts/{respondentAccountId}/respondent-account-party:
+    put:
+      tags: [Respondent Account]
+      operationId: replaceRespondentAccountParty
+      summary: Replaces the complete writable Respondent account Party
+      description: >-
+        Requires Account Maintenance in the stored owning Business Unit and
+        release-1c-rm-account-details. All editable members must be present.
+        Explicit null clears optional values/groups and [] removes aliases.
+        Preserves existing identities and data outside the form. If-Match is the
+        quoted governing Respondent DB version; stale requests return 409.
+        Changed saves advance that version once; unchanged saves retain it.
+      security:
+        - RespondentAccountBearerAuth: []
+      parameters:
+        - name: respondentAccountId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+        - name: If-Match
+          in: header
+          required: true
+          schema: {type: string}
+          description: One strong quoted non-negative Respondent account DB version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReplacePartyRequest'}
+      responses:
+        '200':
+          description: Saved complete representation or unchanged current representation
+          headers:
+            ETag:
+              description: Quoted governing Respondent account DB version
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReplacePartyResponse'}
+        '400':
+          description: Invalid request, identifier or If-Match
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '403':
+          description: Account Maintenance permission is absent in the stored owning Business Unit
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '404':
+          description: Account or Respondent relationship not found, or Feature Disabled
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '406':
+          description: Unsupported response media type
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '408':
+          description: Database operation timeout
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '409':
+          description: Stale version, mismatched Party or prohibited shared-record change
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '413':
+          description: Request body exceeds the configured size limit
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '415':
+          description: Unsupported request media type
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '500':
+          description: Save preparation or required audit contract failed
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '503':
+          description: Database unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
     get:
       tags: [Respondent Account]
       operationId: getRespondentAccountParty
@@ -217,6 +310,146 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+
+    ReplacePartyRequest:
+      type: object
+      additionalProperties: false
+      required: [respondent_account_party]
+      properties:
+        respondent_account_party:
+          $ref: '#/components/schemas/ReplacePartyDetails'
+
+    ReplacePartyDetails:
+      type: object
+      additionalProperties: false
+      description: >-
+        Complete resulting editable state. Every property is present, including
+        unchanged values. Explicit null removes optional values/groups; omission
+        is invalid. Existing party identity must match the stored relationship.
+      required: [party_id, individual_details, address_details, contact_details, employment_details, third_party_details]
+      properties:
+        party_id: {type: string, pattern: '^[1-9][0-9]*$', maxLength: 19}
+        individual_details: {$ref: '#/components/schemas/ReplacePartyIndividual'}
+        address_details: {$ref: '#/components/schemas/ReplacePartyAddress'}
+        contact_details: {$ref: '#/components/schemas/ReplacePartyContact', x-required-nullable: true}
+        employment_details: {$ref: '#/components/schemas/ReplacePartyEmployment', x-required-nullable: true}
+        third_party_details: {$ref: '#/components/schemas/ReplacePartyThirdParty', x-required-nullable: true}
+
+    ReplacePartyIndividual:
+      type: object
+      additionalProperties: false
+      required: [title, forenames, surname, date_of_birth, national_insurance_number, other_personal_information,
+                 restrict_personal_information, restriction_reason, aliases]
+      allOf:
+        - if:
+            properties:
+              restrict_personal_information: {const: true}
+            required: [restrict_personal_information]
+          then:
+            properties:
+              restriction_reason: {type: string, pattern: '[\s\S]*\S[\s\S]*'}
+          else:
+            properties:
+              restriction_reason: {type: 'null'}
+      properties:
+        title: {type: [string, 'null'], x-required-nullable: true, maxLength: 20}
+        forenames: {type: string, pattern: '[\s\S]*\S[\s\S]*', maxLength: 50}
+        surname: {type: string, pattern: '[\s\S]*\S[\s\S]*', maxLength: 50}
+        date_of_birth: {type: [string, 'null'], x-required-nullable: true, format: date}
+        national_insurance_number:
+          type: [string, 'null']
+          x-required-nullable: true
+          maxLength: 10
+          description: New or changed values must use an accepted NI format; unchanged historical values are retainable.
+        other_personal_information: {type: [string, 'null'], x-required-nullable: true, maxLength: 200}
+        restrict_personal_information: {type: boolean}
+        restriction_reason:
+          type: [string, 'null']
+          x-required-nullable: true
+          description: >-
+            Nonblank when restricted; null otherwise. New or changed reasons are
+            limited to 250 characters; an unchanged historical reason is retainable.
+        aliases:
+          type: array
+          maxItems: 5
+          description: Complete resulting alias list; an empty list removes all aliases.
+          items: {$ref: '#/components/schemas/ReplacePartyAlias'}
+
+    ReplacePartyAlias:
+      type: object
+      additionalProperties: false
+      required: [sequence_number, forenames, surname]
+      properties:
+        alias_id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+          maxLength: 19
+          description: Required for a retained alias; omitted for a new alias whose ID is generated by the server.
+        sequence_number: {type: integer, minimum: 1, maximum: 5}
+        forenames: {type: string, pattern: '[\s\S]*\S[\s\S]*', maxLength: 50}
+        surname: {type: string, pattern: '[\s\S]*\S[\s\S]*', maxLength: 50}
+
+    ReplacePartyAddress:
+      type: object
+      additionalProperties: false
+      required: [address_line_1, address_line_2, address_line_3, address_line_4, address_line_5, postcode, country_id]
+      properties:
+        address_line_1: {type: string, pattern: '[\s\S]*\S[\s\S]*', maxLength: 35}
+        address_line_2: {type: [string, 'null'], x-required-nullable: true, maxLength: 35}
+        address_line_3: {type: [string, 'null'], x-required-nullable: true, maxLength: 35}
+        address_line_4: {type: [string, 'null'], x-required-nullable: true, maxLength: 35}
+        address_line_5: {type: [string, 'null'], x-required-nullable: true, maxLength: 35}
+        postcode: {type: [string, 'null'], x-required-nullable: true, maxLength: 10}
+        country_id: {type: string, pattern: '^[1-9][0-9]*$', maxLength: 19}
+
+    ReplacePartyContact:
+      type: [object, 'null']
+      additionalProperties: false
+      required: [primary_email_address, secondary_email_address, main_telephone_number, other_telephone_number]
+      properties:
+        primary_email_address: {type: [string, 'null'], x-required-nullable: true, format: email, maxLength: 80}
+        secondary_email_address: {type: [string, 'null'], x-required-nullable: true, format: email, maxLength: 80}
+        main_telephone_number: {type: [string, 'null'], x-required-nullable: true, maxLength: 35}
+        other_telephone_number: {type: [string, 'null'], x-required-nullable: true, maxLength: 35}
+
+    ReplacePartyEmployment:
+      type: [object, 'null']
+      additionalProperties: false
+      required: [employer_name, employer_address, employee_reference, employer_email_address, employer_telephone_number]
+      properties:
+        employer_name: {type: string, pattern: '[\s\S]*\S[\s\S]*', maxLength: 50}
+        employer_address: {$ref: '#/components/schemas/ReplacePartyAddress'}
+        employee_reference: {type: [string, 'null'], x-required-nullable: true, maxLength: 35}
+        employer_email_address: {type: [string, 'null'], x-required-nullable: true, format: email, maxLength: 80}
+        employer_telephone_number: {type: [string, 'null'], x-required-nullable: true, maxLength: 35}
+
+    ReplacePartyThirdParty:
+      type: [object, 'null']
+      additionalProperties: false
+      required: [name, relationship, address, reference]
+      properties:
+        name: {type: string, pattern: '[\s\S]*\S[\s\S]*', maxLength: 40}
+        relationship: {type: string, pattern: '[\s\S]*\S[\s\S]*', maxLength: 40}
+        address: {$ref: '#/components/schemas/ReplacePartyAddress'}
+        reference: {type: [string, 'null'], x-required-nullable: true, maxLength: 40}
+
+    ReplacePartyResponse:
+      type: object
+      additionalProperties: false
+      required: [respondent_account_id, version_number, respondent_account_party]
+      properties:
+        respondent_account_id: {type: string, pattern: '^[1-9][0-9]*$'}
+        version_number: {type: string, pattern: '^[0-9]+$'}
+        respondent_account_party: {$ref: '#/components/schemas/PartyDetails'}
+        debtor_detail_id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        third_party_contact_id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+
     AtAGlanceResponse:
       type: object
       additionalProperties: false

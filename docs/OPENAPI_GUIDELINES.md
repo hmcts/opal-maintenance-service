@@ -111,6 +111,13 @@ Operation-specific requiredness or conditional rules belong in the operation
 contract or an explicitly named operation-specific schema. Keep the canonical
 common object neutral enough for every API that legitimately shares it.
 
+For a required property whose schema permits null, use `x-required-nullable: true`
+on that property to prevent the local Bean Validation template from adding
+`@NotNull`. Original-byte schema validation still enforces its presence and
+allowed types. Keep this opt-in aligned with the schema and verify binding with
+Bean Validation; JSON Schema patterns search within values, while generated
+`@Pattern` constraints match the whole value, so patterns must work for both.
+
 ## Verification
 
 Runtime validation bounds annotated request bodies before buffering or parsing.
