@@ -302,3 +302,5 @@ Shared Opal Codex skills can be installed from the sibling `opal-dev-agent-skill
 ## License
 
 This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+
+Applicant account details: see [the endpoint and local LLD mapping](docs/APPLICANT_ACCOUNT_DETAILS.md).
