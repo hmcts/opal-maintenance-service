@@ -24,6 +24,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import uk.gov.hmcts.common.exceptions.standard.UnauthorizedException;
 import uk.gov.hmcts.opal.common.controllers.advice.OpalProblemDetailFactory;
 import uk.gov.hmcts.opal.exception.ResourceConflictException;
+import uk.gov.hmcts.opal.exception.ApplicantAccountException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(basePackages = "uk.gov.hmcts.opal.controllers")
@@ -32,7 +33,7 @@ public class MaintenanceGlobalExceptionHandler {
     private static final Logger LOG = LoggerFactory.getLogger(MaintenanceGlobalExceptionHandler.class);
 
     @ExceptionHandler(UnauthorizedException.class)
-    public ResponseEntity<ProblemDetail> handleUnauthorizedException(UnauthorizedException exception) {
+    public ResponseEntity<ProblemDetail> handleUnauthorizedException() {
         ProblemDetail problemDetail = OpalProblemDetailFactory.createProblemDetail(
             HttpStatus.UNAUTHORIZED, "Unauthorized", "Missing or invalid access token", "unauthorized",
             false, null, LOG
@@ -67,9 +68,7 @@ public class MaintenanceGlobalExceptionHandler {
     }
 
     @ExceptionHandler(DataAccessResourceFailureException.class)
-    public ResponseEntity<ProblemDetail> handleDataAccessResourceFailureException(
-        DataAccessResourceFailureException exception
-    ) {
+    public ResponseEntity<ProblemDetail> handleDataAccessResourceFailureException() {
         ProblemDetail problem = OpalProblemDetailFactory.createProblemDetail(
             HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable", "Opal database is currently unavailable",
             "database-unavailable", true, null, LOG
@@ -78,27 +77,31 @@ public class MaintenanceGlobalExceptionHandler {
     }
 
     @ExceptionHandler(JmsException.class)
-    public ResponseEntity<ProblemDetail> handleJmsException(JmsException exception) {
+    public ResponseEntity<ProblemDetail> handleJmsException() {
         return problemResponse(HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable",
             "Messaging service is currently unavailable", "messaging-unavailable", null);
     }
 
+    @ExceptionHandler(ApplicantAccountException.class)
+    public ResponseEntity<ProblemDetail> handleApplicantAccountException(ApplicantAccountException exception) {
+        return problemResponse(exception.getError().getHttpStatus(), exception.getError().getTitle(),
+            "The Applicant account does not have a usable governing version", exception.problemType(), null);
+    }
+
     @ExceptionHandler(ResourceConflictException.class)
-    public ResponseEntity<ProblemDetail> handleResourceConflictException(ResourceConflictException exception) {
+    public ResponseEntity<ProblemDetail> handleResourceConflictException() {
         return problemResponse(HttpStatus.CONFLICT, "Conflict", "A conflict occurred with the requested resource",
             "resource-conflict", null);
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
-    public ResponseEntity<ProblemDetail> handleOptimisticLockingFailure(
-        ObjectOptimisticLockingFailureException exception
-    ) {
+    public ResponseEntity<ProblemDetail> handleOptimisticLockingFailure() {
         return problemResponse(HttpStatus.CONFLICT, "Conflict", "Conflict updating record. Please try again.",
             "optimistic-locking", null);
     }
 
     @ExceptionHandler(IllegalStateException.class)
-    public ResponseEntity<ProblemDetail> handleIllegalStateException(IllegalStateException exception) {
+    public ResponseEntity<ProblemDetail> handleIllegalStateException() {
         return problemResponse(
             HttpStatus.INTERNAL_SERVER_ERROR,
             "Internal Server Error",
