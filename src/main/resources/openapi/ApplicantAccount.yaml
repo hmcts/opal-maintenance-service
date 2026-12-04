@@ -166,6 +166,87 @@ paths:
             application/problem+json:
               schema:
                 $ref: "./common.yaml#/components/schemas/ProblemDetail"
+  /applicant-accounts/{applicantAccountId}/header-summary:
+    get:
+      tags:
+        - "Applicant Account"
+      operationId: "getApplicantAccountHeaderSummary"
+      summary: "Get Applicant account header summary"
+      parameters:
+        -
+          in: "path"
+          name: "applicantAccountId"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+      responses:
+        200:
+          description: "Applicant header and the governing creditor-account version"
+          headers:
+            ETag:
+              description: "Quoted creditor_accounts.version_number shared by Applicant and Minor Creditor routes"
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HeaderSummaryResponse"
+        400:
+          description: "Invalid Applicant account identifier"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        403:
+          description: "Search and View Accounts permission required"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        404:
+          description: "Account relationship not found, or Feature Disabled"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        406:
+          description: "Unsupported response representation"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        408:
+          description: "Downstream timeout"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        409:
+          description: "Unavailable account version"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        500:
+          description: "Conflicting stored Applicant associations or unexpected processing failure"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        503:
+          description: "Database unavailable"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
 components:
   schemas:
     HeaderSummaryResponse:

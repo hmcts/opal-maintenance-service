@@ -6,6 +6,8 @@ import org.springframework.web.bind.annotation.RestController;
 import uk.gov.hmcts.opal.generated.http.api.ApplicantAccountApi;
 import uk.gov.hmcts.opal.generated.model.ApplicantAccountGetResponse;
 import uk.gov.hmcts.opal.service.ApplicantAccountService;
+import uk.gov.hmcts.opal.service.ApplicantAccountHeaderService;
+import uk.gov.hmcts.opal.generated.model.ApplicantAccountHeaderSummaryResponse;
 import uk.gov.hmcts.opal.service.ApplicantAccountAtAGlanceService;
 import uk.gov.hmcts.opal.generated.model.ApplicantAccountAtAGlanceResponse;
 
@@ -15,6 +17,7 @@ public class ApplicantAccountApiController implements ApplicantAccountApi {
 
     private final ApplicantAccountService service;
     private final ApplicantAccountAtAGlanceService summaryService;
+    private final ApplicantAccountHeaderService headerService;
 
     @Override
     public ResponseEntity<ApplicantAccountGetResponse> getApplicantAccount(Long applicantAccountId) {
@@ -27,4 +30,13 @@ public class ApplicantAccountApiController implements ApplicantAccountApi {
         var result = summaryService.getApplicantAccountAtAGlance(applicantAccountId);
         return ResponseEntity.ok().eTag(Long.toString(result.version())).body(result.response());
     }
+
+    @Override
+    public ResponseEntity<ApplicantAccountHeaderSummaryResponse> getApplicantAccountHeaderSummary(
+        Long applicantAccountId
+    ) {
+        var result = headerService.getApplicantAccountHeaderSummary(applicantAccountId);
+        return ResponseEntity.ok().eTag(Long.toString(result.version())).body(result.response());
+    }
+
 }
