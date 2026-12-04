@@ -85,6 +85,87 @@ paths:
             application/problem+json:
               schema:
                 $ref: "./common.yaml#/components/schemas/ProblemDetail"
+  /applicant-accounts/{applicantAccountId}/at-a-glance:
+    get:
+      tags:
+        - "Applicant Account"
+      operationId: "getApplicantAccountAtAGlance"
+      summary: "Get Applicant At a Glance summary"
+      parameters:
+        -
+          in: "path"
+          name: "applicantAccountId"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+      responses:
+        200:
+          description: "Applicant summary and the governing creditor-account version"
+          headers:
+            ETag:
+              description: "Quoted creditor_accounts.version_number shared by Applicant and Minor Creditor routes"
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AtAGlanceResponse"
+        400:
+          description: "Invalid Applicant account identifier"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        403:
+          description: "Search and View Accounts permission required"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        404:
+          description: "Account relationship not found, or Feature Disabled"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        406:
+          description: "Unsupported response representation"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        408:
+          description: "Downstream timeout"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        409:
+          description: "Unavailable account version"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        500:
+          description: "Conflicting stored Applicant associations or unexpected processing failure"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        503:
+          description: "Database unavailable"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
 components:
   schemas:
     GetResponse:
@@ -375,3 +456,193 @@ components:
         -
           $ref: "./CommonObjects.yaml#/components/schemas/NonUkBankDetails"
       x-omit-absent-fields: true
+
+    AtAGlanceResponse:
+      type: "object"
+      additionalProperties: false
+      x-omit-absent-fields: true
+      required:
+        - "respondent_account_id"
+        - "respondent_account_number"
+        - "applicant_account_party"
+        - "respondent_individual_details"
+        - "is_creditor"
+        - "version"
+      properties:
+        respondent_account_id:
+          type: "string"
+          pattern: "^[1-9][0-9]*$"
+        respondent_account_number:
+          type: "string"
+        applicant_account_party:
+          $ref: "#/components/schemas/AtAGlanceAccountParty"
+        respondent_individual_details:
+          $ref: "#/components/schemas/AtAGlanceRespondentIndividualDetails"
+        is_creditor:
+          type: "boolean"
+        payout_status:
+          $ref: "#/components/schemas/PayoutStatus"
+        version:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+      allOf:
+        -
+          if:
+            properties:
+              is_creditor:
+                const: true
+            required:
+              - "is_creditor"
+          then:
+            required:
+              - "payout_status"
+        -
+          if:
+            properties:
+              is_creditor:
+                const: false
+            required:
+              - "is_creditor"
+          then:
+            not:
+              required:
+                - "payout_status"
+    AtAGlanceAccountParty:
+      type: "object"
+      additionalProperties: false
+      x-omit-absent-fields: true
+      required:
+        - "applicant_account_id"
+        - "applicant_account_party_id"
+        - "party_id"
+        - "account_number"
+        - "applicant_party_type"
+        - "party_details"
+        - "address"
+      properties:
+        applicant_account_id:
+          type: "string"
+          pattern: "^[1-9][0-9]*$"
+        applicant_account_party_id:
+          type: "string"
+          pattern: "^[1-9][0-9]*$"
+        party_id:
+          type: "string"
+          pattern: "^[1-9][0-9]*$"
+        account_number:
+          type: "string"
+        applicant_party_type:
+          type: "string"
+          enum:
+            - "Applicant"
+        party_details:
+          $ref: "#/components/schemas/AtAGlancePartyDetails"
+        address:
+          $ref: "#/components/schemas/Address"
+    AtAGlancePartyDetails:
+      type: "object"
+      additionalProperties: false
+      x-omit-absent-fields: true
+      required:
+        - "organisation"
+      properties:
+        organisation:
+          type: "boolean"
+        individual_details:
+          $ref: "#/components/schemas/AtAGlanceIndividualDetails"
+        organisation_details:
+          $ref: "#/components/schemas/AtAGlanceOrganisationDetails"
+      allOf:
+        -
+          if:
+            properties:
+              organisation:
+                const: false
+            required:
+              - "organisation"
+          then:
+            required:
+              - "individual_details"
+            not:
+              required:
+                - "organisation_details"
+        -
+          if:
+            properties:
+              organisation:
+                const: true
+            required:
+              - "organisation"
+          then:
+            required:
+              - "organisation_details"
+            not:
+              required:
+                - "individual_details"
+    AtAGlanceIndividualDetails:
+      type: "object"
+      additionalProperties: false
+      x-omit-absent-fields: true
+      required:
+        - "forenames"
+        - "surname"
+        - "restrict_personal_information"
+      properties:
+        title:
+          type: "string"
+        forenames:
+          type: "string"
+        surname:
+          type: "string"
+        restrict_personal_information:
+          type: "boolean"
+        date_of_birth:
+          type: "string"
+          format: "date"
+        age:
+          type: "string"
+          pattern: "^[0-9]+$"
+    AtAGlanceRespondentIndividualDetails:
+      type: "object"
+      additionalProperties: false
+      x-omit-absent-fields: true
+      required:
+        - "forenames"
+        - "surname"
+        - "restrict_personal_information"
+      properties:
+        title:
+          type: "string"
+        forenames:
+          type: "string"
+        surname:
+          type: "string"
+        restrict_personal_information:
+          type: "boolean"
+    AtAGlanceOrganisationDetails:
+      type: "object"
+      additionalProperties: false
+      x-omit-absent-fields: true
+      required:
+        - "organisation_name"
+      properties:
+        organisation_name:
+          type: "string"
+    PayoutStatus:
+      type: "object"
+      additionalProperties: false
+      x-omit-absent-fields: true
+      required:
+        - "payment_method"
+        - "payment_hold"
+      properties:
+        payment_method:
+          type: "string"
+          enum:
+            - "BACS payments"
+            - "Cheque payments"
+        payment_hold:
+          type: "boolean"
+          not:
+            const: true
