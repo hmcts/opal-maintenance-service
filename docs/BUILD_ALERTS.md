@@ -14,6 +14,11 @@ The nightly Jenkins job sends its final result through a separate GitHub
 `repository_dispatch` event. Its Action reports every result to the Opal Nightly
 Builds channel. Nightly failures do not alter the regular master commit status.
 
+Cards show **Build time** below the result when timing is available. Master
+timing uses the first running status and the final result for the same Jenkins
+build number. Nightly timing comes from Jenkins when it sends the result. Cards
+still show the result when duration data is unavailable.
+
 The Actions require these repository secrets, each containing the corresponding
 Teams Workflows webhook URL:
 
