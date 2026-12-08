@@ -38,5 +38,10 @@ public class RespondentAccountSqlCaptureConfiguration {
             return statements.stream().filter(sql -> sql.toLowerCase(Locale.ROOT)
                 .contains("from public.respondent_accounts")).toList();
         }
+
+        public List<String> accountUpdates() {
+            return statements.stream().filter(sql -> sql.toLowerCase(Locale.ROOT)
+                .contains("update public.respondent_accounts")).toList();
+        }
     }
 }

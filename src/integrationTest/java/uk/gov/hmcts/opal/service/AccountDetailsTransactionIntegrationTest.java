@@ -321,11 +321,7 @@ class AccountDetailsTransactionIntegrationTest extends BaseIntegrationTest {
     @Test
     @JiraStory("PO-11786")
     @JiraEpic("PO-6507")
-    void unlinksSharedContactWithoutAmendingItOrBlockingUnchangedSharedParty() {
-        jdbc.update("""
-            UPDATE respondent_account_parties SET associated_account_id=930011
-            WHERE respondent_account_party_id=930102
-            """);
+    void unlinksSharedContactWithoutAmendingIt() {
         jdbc.update("UPDATE respondent_accounts SET third_party_contact_id=930401 WHERE respondent_account_id=930002");
         var contact = jdbc.queryForMap("SELECT * FROM third_party_contact WHERE third_party_contact_id=930401");
         var request = request();

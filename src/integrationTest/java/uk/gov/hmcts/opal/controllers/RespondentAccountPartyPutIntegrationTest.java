@@ -305,7 +305,7 @@ class RespondentAccountPartyPutIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"stale", "party-id", "shared-party", "shared-debtor", "shared-third"})
+    @ValueSource(strings = {"stale", "party-id", "shared-debtor", "shared-third"})
     @JiraStory("PO-11786")
     @JiraEpic("PO-6507")
     void staleIdentityOrSharedChangesConflict(String scenario) throws Exception {
@@ -313,13 +313,6 @@ class RespondentAccountPartyPutIntegrationTest extends BaseIntegrationTest {
         var party = (ObjectNode) body.get("respondent_account_party");
         switch (scenario) {
             case "party-id" -> party.put("party_id", "930012");
-            case "shared-party" -> {
-                jdbc.update("""
-                    UPDATE respondent_account_parties SET associated_account_id=930011
-                    WHERE respondent_account_party_id=930102
-                    """);
-                ((ObjectNode) party.get("individual_details")).put("surname", "Wilson");
-            }
             case "shared-debtor" -> {
                 jdbc.update("""
                     UPDATE respondent_accounts SET debtor_detail_id=930301

@@ -2,9 +2,104 @@ openapi: 3.1.1
 info:
   title: Opal Maintenance Service
   version: 1.0.0
-  description: Respondent Account Header, At a Glance and Party reads and complete Party replacement
+  description: Respondent Account reads, Party replacement and case-information updates
 
 paths:
+  /respondent-accounts/{respondentAccountId}:
+    patch:
+      tags: [Respondent Account]
+      operationId: updateRespondentAccount
+      summary: Updates one complete case-information editor group
+      description: >-
+        Requires Account Maintenance in the stored owning Business Unit and
+        release-1c-rm-account-details. Submit exactly one complete case_type,
+        account_comment or authority group. Authority requires all three writable
+        members; null clears selection/references and empty references are invalid.
+        Empty account_comment removes it. Other groups stay unchanged. If-Match
+        is the shared quoted DB version; stale requests return 409. Changed saves
+        advance once; unchanged saves preserve version, history and timestamps.
+      security:
+        - RespondentAccountBearerAuth: []
+      parameters:
+        - name: respondentAccountId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+        - name: If-Match
+          in: header
+          required: true
+          schema: {type: string}
+          description: One strong quoted non-negative Respondent account DB version.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateRequest'}
+      responses:
+        '200':
+          description: Saved selected group or unchanged selected group
+          headers:
+            ETag:
+              description: Quoted governing Respondent account DB version
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UpdateResponse'}
+        '400':
+          description: Invalid request, identifier or If-Match
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '403':
+          description: Account Maintenance permission is absent in the stored owning Business Unit
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '404':
+          description: Account or Respondent relationship not found, or Feature Disabled
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '406':
+          description: Unsupported response media type
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '408':
+          description: Database operation timeout
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '409':
+          description: Stale governing account version or concurrent write conflict
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '413':
+          description: Request body exceeds the configured size limit
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '415':
+          description: Unsupported request media type
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '500':
+          description: Save preparation or required audit contract failed
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '503':
+          description: Database unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
   /respondent-accounts/{respondentAccountId}/respondent-account-party:
     put:
       tags: [Respondent Account]
@@ -310,6 +405,60 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+
+    UpdateRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+      properties:
+        case_type: {type: string, enum: ['REMO In', 'REMO Out', 'REMO Out (CMS)']}
+        account_comment: {type: string, maxLength: 1000, x-code-point-length: true}
+        authority: {$ref: '#/components/schemas/UpdateAuthority'}
+
+    UpdateAuthority:
+      type: object
+      additionalProperties: false
+      required: [central_authority_id, remo_reference, ca_reference]
+      properties:
+        central_authority_id:
+          type: [string, 'null']
+          x-required-nullable: true
+          pattern: '^[1-9][0-9]*$'
+        remo_reference:
+          type: [string, 'null']
+          x-required-nullable: true
+          x-code-point-length: true
+          minLength: 1
+          maxLength: 20
+        ca_reference:
+          type: [string, 'null']
+          x-required-nullable: true
+          x-code-point-length: true
+          minLength: 1
+          maxLength: 50
+
+    UpdateResponse:
+      type: object
+      additionalProperties: false
+      required: [respondent_account_id, version_number]
+      minProperties: 3
+      maxProperties: 3
+      properties:
+        respondent_account_id: {type: string, pattern: '^[1-9][0-9]*$'}
+        version_number: {type: string, pattern: '^[0-9]+$'}
+        case_type:
+          type: string
+          enum: ['REMO In', 'REMO Out', 'REMO Out (CMS)']
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        account_comment:
+          type: string
+          maxLength: 1000
+          x-code-point-length: true
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        authority:
+          $ref: '#/components/schemas/AuthoritySummary'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
 
     ReplacePartyRequest:
       type: object
