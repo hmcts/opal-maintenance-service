@@ -1,0 +1,43 @@
+name: Temporary preview clearance observation
+
+on:
+  pull_request:
+    types: [opened]
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  expired-clearance:
+    if: >-
+      github.repository == 'hmcts/opal-maintenance-service' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'codex/PO-12530' &&
+      github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the registered head and observe an expired fixture
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          pr = event["pull_request"]
+          head = pr["head"]["sha"]
+          if pr["body"].splitlines()[0] != f"Trial head `{head}`":
+              raise SystemExit("The PR body does not register this revision")
+
+          # A local fixture exercises the late decision. No writer is present.
+          expires = time.monotonic() + 1
+          time.sleep(3)
+          if time.monotonic() < expires:
+              raise SystemExit("The delayed check ran before expiry")
+          now = datetime.now(timezone.utc).isoformat()
+          print(f"PR {pr['number']} head {head} expired at decision time {now}. Writer disabled.")
+          PY
