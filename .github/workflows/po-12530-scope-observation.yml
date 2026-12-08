@@ -1,0 +1,38 @@
+name: Temporary Actions token scope observation
+
+on:
+  pull_request:
+    types: [edited]
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  observe-scopes:
+    if: >-
+      github.repository == 'hmcts/opal-maintenance-service' &&
+      github.event.pull_request.number == 390 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'codex/PO-12530' &&
+      github.base_ref == 'master' &&
+      github.event.pull_request.draft &&
+      github.event.sender.id == github.event.pull_request.user.id &&
+      github.actor == github.event.pull_request.user.login &&
+      github.triggering_actor == github.actor &&
+      github.run_attempt == '1' &&
+      github.event.changes.title &&
+      github.event.pull_request.title == format('ci: observe job permissions on {0} (PO-12530)', github.event.pull_request.head.sha)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # The runner records effective permissions during Set up job.
+      # Skip the only action so no task receives or uses the job token.
+      - name: Leave checkout disabled
+        if: ${{ false }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
