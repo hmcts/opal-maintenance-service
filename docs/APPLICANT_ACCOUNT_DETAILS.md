@@ -28,13 +28,15 @@ The resource-owned OpenAPI contract is `src/main/resources/openapi/ApplicantAcco
 | account_number / applicant_party_type | Stored account number / Applicant relationship role. |
 | party_details | Organisation flag and exactly one individual/organisation details object. |
 | address / contact_details | Stored international address with country_id and available contacts. |
-| aliases | Individual-only array preserving String alias IDs and sequence. |
+| aliases | Individual-only array preserving String alias IDs and sequence, with either forenames/surname or organisation_name per alias. |
 | third_party_details | Individual-only contact with String contact ID, relationship, reference and address. |
 | bank_account_type | Entitled users only: Non-UK Bank, UK Bank, or None or not applicable. |
 | uk_bank_details / non_uk_bank_details | Only the selected populated branch; both absent without entitlement or when neither populated. |
 | version / ETag | Numeric body version and quoted HTTP ETag from the requested creditor_accounts.version_number. |
 
 Individual age is a response-only completed-years String, based on the server UTC date. An unrestricted individual does not expose a stale restriction reason. Organisations return foreign authority reference and omit individual details, aliases, restrictions and third-party details.
+
+Each returned alias preserves the name shape accepted by publication, independently of the owning party's organisation flag. An individual Applicant may therefore have an organisation-name alias. Individual-name aliases omit organisation_name; organisation-name aliases omit forenames and surname. Alias IDs and sequence numbers remain mandatory, and the array remains ordered by sequence then ID.
 
 Non-UK details take precedence when populated. Otherwise any populated UK bank column selects UK banking; neither populated selects None or not applicable. Invalid stored non-UK JSON shapes fail with a sanitized 500; parser diagnostics and banking values are not exposed.
 

@@ -33,6 +33,9 @@ public class ApplicantAliasEntity {
     @Column(name = "surname")
     private String surname;
 
+    @Column(name = "organisation_name")
+    private String organisationName;
+
     @Column(name = "sequence_number")
     private Integer sequenceNumber;
 }

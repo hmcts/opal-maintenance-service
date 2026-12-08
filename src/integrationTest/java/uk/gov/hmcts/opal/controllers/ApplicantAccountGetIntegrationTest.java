@@ -134,6 +134,40 @@ class ApplicantAccountGetIntegrationTest extends BaseIntegrationTest {
     @Test
     @JiraStory("PO-11775")
     @JiraEpic("PO-6507")
+    void returnsBothAliasShapesAcceptedByPublicationForAnIndividualApplicant() throws Exception {
+        jdbc.execute("""
+            CALL public.p_insert_party_aliases(700001, '[
+              {"sequence_number":5,"organisation_name":"Synthetic alias organisation"},
+              {"sequence_number":3,"forenames":"Synthetic published","surname":"Alias"}
+            ]'::json)
+            """);
+        var organisationAliasId = jdbc.queryForObject(
+            "select alias_id from aliases where party_id = 700001 and sequence_number = 5", Long.class);
+        var individualAliasId = jdbc.queryForObject(
+            "select alias_id from aliases where party_id = 700001 and sequence_number = 3", Long.class);
+
+        var result = mvc.perform(request(6L)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.applicant_account_party.aliases.length()").value(4))
+            .andExpect(jsonPath("$.applicant_account_party.aliases[0].alias_id").value("700005"))
+            .andExpect(jsonPath("$.applicant_account_party.aliases[1].alias_id").value("700004"))
+            .andExpect(jsonPath("$.applicant_account_party.aliases[2].alias_id").value(individualAliasId.toString()))
+            .andExpect(jsonPath("$.applicant_account_party.aliases[2].sequence_number").value(3))
+            .andExpect(jsonPath("$.applicant_account_party.aliases[2].forenames").value("Synthetic published"))
+            .andExpect(jsonPath("$.applicant_account_party.aliases[2].surname").value("Alias"))
+            .andExpect(jsonPath("$.applicant_account_party.aliases[2].organisation_name").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.applicant_account_party.aliases[3].alias_id").value(organisationAliasId.toString()))
+            .andExpect(jsonPath("$.applicant_account_party.aliases[3].sequence_number").value(5))
+            .andExpect(jsonPath("$.applicant_account_party.aliases[3].organisation_name")
+                .value("Synthetic alias organisation"))
+            .andExpect(jsonPath("$.applicant_account_party.aliases[3].forenames").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.applicant_account_party.aliases[3].surname").doesNotHaveJsonPath())
+            .andReturn();
+        assertContract(result.getResponse().getContentAsByteArray());
+    }
+
+    @Test
+    @JiraStory("PO-11775")
+    @JiraEpic("PO-6507")
     void returnsUkBankingOnlyWithTheExistingPermissionInTheOwningUnit() throws Exception {
         var result = mvc.perform(request(6L, 11L))
             .andExpect(status().isOk())

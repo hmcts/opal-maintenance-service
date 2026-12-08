@@ -297,11 +297,12 @@ components:
       type: "object"
       additionalProperties: false
       x-omit-absent-fields: true
+      description: >-
+        A published alias with its stored identity and sequence. Contains either individual forenames
+        and surname or an organisation name, independently of the owning party's organisation flag.
       required:
         - "alias_id"
         - "sequence_number"
-        - "forenames"
-        - "surname"
       properties:
         alias_id:
           type: "string"
@@ -315,6 +316,23 @@ components:
           type: "string"
         surname:
           type: "string"
+        organisation_name:
+          type: "string"
+      oneOf:
+        - required:
+            - "forenames"
+            - "surname"
+          not:
+            required:
+              - "organisation_name"
+        - required:
+            - "organisation_name"
+          not:
+            anyOf:
+              - required:
+                  - "forenames"
+              - required:
+                  - "surname"
     Address:
       type: "object"
       additionalProperties: false
