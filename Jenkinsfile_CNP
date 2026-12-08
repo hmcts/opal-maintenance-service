@@ -35,7 +35,7 @@ if (older == newer) {
 def preview = new Environment(env).previewName
 def prefix = new ProjectBranch(env.BRANCH_NAME).deploymentNamespace()
 String resourceName = "${prefix}-opal-maintenance-service-${preview}-deploy"
-boolean olderBuild = true
+boolean olderBuild = false
 
 if (olderBuild) {
   boolean holderEntered = false
