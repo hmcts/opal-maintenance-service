@@ -274,6 +274,10 @@ smoke HTTP calls target staging only:
 - User Service: `https://opal-user-service.staging.platform.hmcts.net`.
 - Logging Service: `https://opal-logging-service.staging.platform.hmcts.net`.
 
+The Maintenance Helm chart maps the Flux environment name `stg` to `staging`
+when building its default `OPAL_USER_SERVICE_API_URL`. Maintenance uses that
+URL during authentication when the user's details are absent from Redis.
+
 These URLs are configuration, not evidence of current service/data readiness.
 Before running the expanded job, the environment owner must confirm compatible
 services, existing reference data, authorized test actors and the journey-specific
