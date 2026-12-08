@@ -3,26 +3,93 @@
 import uk.gov.hmcts.contino.Environment
 import uk.gov.hmcts.contino.ProjectBranch
 
-// This disposable PR must stop before the normal build or deployment path.
+// Only public GitHub revision metadata. A failed or unexpected reply stops the trial.
+String currentTrialHead(int sample) {
+  def reply = httpRequest(
+    url: "https://api.github.com/repos/hmcts/opal-maintenance-service/commits/codex%2FPO-12530?trial=${env.CHANGE_ID}-${env.BUILD_NUMBER}-${sample}",
+    httpMode: 'GET', timeout: 5, validResponseCodes: '200', quiet: true,
+    consoleLogResponseBody: false,
+    customHeaders: [[name: 'Accept', value: 'application/vnd.github.sha'],
+                    [name: 'Cache-Control', value: 'no-cache']]
+  )
+  String head = reply.content.trim()
+  if (!(head ==~ /[0-9a-f]{40}/)) {
+    error('GitHub did not return a single commit ID')
+  }
+  return head
+}
+
 if (!(env.CHANGE_ID ==~ /[1-9][0-9]*/) ||
     env.BRANCH_NAME != "PR-${env.CHANGE_ID}" ||
     !env.JOB_NAME.endsWith("/opal-maintenance-service/PR-${env.CHANGE_ID}") ||
-    env.CHANGE_BRANCH != 'codex/PO-12530' || env.CHANGE_TARGET != 'master' || env.CHANGE_FORK) {
-  error('Outside the temporary PR. Stopping before deployment.')
+    env.CHANGE_BRANCH != 'codex/PO-12530' || env.CHANGE_TARGET != 'master' || env.CHANGE_FORK ||
+    !(env.CHANGE_TITLE ==~ /PO-12530 preview trial [0-9a-f]{40} to [0-9a-f]{40}/)) {
+  error('Outside registered trial. Stopping before deployment.')
 }
-
-def namespace = new ProjectBranch(env.BRANCH_NAME).deploymentNamespace()
+def registration = env.CHANGE_TITLE.tokenize(' ')
+String older = registration[3]
+String newer = registration[5]
+if (older == newer) {
+  error('The trial requires two different revisions.')
+}
 def preview = new Environment(env).previewName
-def resourceName = "${namespace}-opal-maintenance-service-${preview}-deploy"
+def prefix = new ProjectBranch(env.BRANCH_NAME).deploymentNamespace()
+String resourceName = "${prefix}-opal-maintenance-service-${preview}-deploy"
+boolean olderBuild = true
 
-// Match sectionDeployToAKS in the pinned library. Bound the wait and hold together.
-timeout(time: 15, unit: 'SECONDS') {
-  lock(resource: resourceName) {
-    stage('Trial preview lock acquired') {
-      echo "Holding ${resourceName} for two seconds"
-      sleep(time: 2, unit: 'SECONDS')
+if (olderBuild) {
+  boolean holderEntered = false
+  boolean contenderStarted = false
+  boolean changeObserved = false
+  boolean staleRejected = false
+  timeout(time: 50, unit: 'SECONDS') {
+    parallel(
+      'Observe branch change under the preview lock': {
+        lock(resource: resourceName) {
+          if (currentTrialHead(0) != older) {
+            error('The older build did not start at its registered head.')
+          }
+          holderEntered = true
+          echo "HOLDER acquired ${resourceName} at old head ${older}"
+          waitUntil(initialRecurrencePeriod: 250, quiet: true) { contenderStarted }
+          int sample = 0
+          waitUntil(initialRecurrencePeriod: 500, quiet: true) {
+            String observed = currentTrialHead(++sample)
+            if (observed != older && observed != newer) {
+              error('Unexpected branch movement. No deployment.')
+            }
+            return observed == newer
+          }
+          changeObserved = true
+          echo "HOLDER observed new head ${newer} before releasing ${resourceName}"
+        }
+      },
+      'Recheck older deployment candidate': {
+        waitUntil(initialRecurrencePeriod: 250, quiet: true) { holderEntered }
+        contenderStarted = true
+        echo "OLDER requesting ${resourceName} for ${older}"
+        lock(resource: resourceName) {
+          String observed = currentTrialHead(1000)
+          if (!changeObserved || observed != newer || observed == older) {
+            error('Contention or stale revision rejection was not demonstrated.')
+          }
+          staleRejected = true
+          echo "OLDER rejected ${older} under ${resourceName}. Current head ${observed}. No deployment."
+        }
+      },
+      failFast: true
+    )
+  }
+  if (!staleRejected) { error('Missing stale decision.') }
+  currentBuild.description = "Older revision rejected under the preview lock. No deployment."
+} else {
+  timeout(time: 20, unit: 'SECONDS') {
+    lock(resource: resourceName) {
+      String observed = currentTrialHead(2000)
+      if (observed != newer) { error('Newer build is no longer current. No deployment.') }
+      echo "NEWER confirmed ${observed} under ${resourceName}. No deployment."
     }
   }
+  currentBuild.description = "Current revision verified under the preview lock. No deployment."
 }
-currentBuild.description = "Trial lock released: ${resourceName}. Preview deployment stopped."
-error('Trial complete. Stopping before image promotion, chart installation or database access.')
+error('Observation complete. This trial stops before all deployment and database operations.')
