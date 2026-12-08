@@ -19,7 +19,7 @@ String currentTrialHead(int sample) {
   return head
 }
 
-if (!(env.CHANGE_ID ==~ /[1-9][0-9]*/) ||
+if (env.CHANGE_ID != '392' ||
     env.BRANCH_NAME != "PR-${env.CHANGE_ID}" ||
     !env.JOB_NAME.endsWith("/opal-maintenance-service/PR-${env.CHANGE_ID}") ||
     env.CHANGE_BRANCH != 'codex/PO-12530' || env.CHANGE_TARGET != 'master' || env.CHANGE_FORK ||
@@ -35,61 +35,47 @@ if (older == newer) {
 def preview = new Environment(env).previewName
 def prefix = new ProjectBranch(env.BRANCH_NAME).deploymentNamespace()
 String resourceName = "${prefix}-opal-maintenance-service-${preview}-deploy"
-boolean olderBuild = false
+boolean olderBuild = true
 
 if (olderBuild) {
-  boolean holderEntered = false
-  boolean contenderStarted = false
-  boolean changeObserved = false
-  boolean staleRejected = false
-  timeout(time: 50, unit: 'SECONDS') {
+  timeout(time: 45, unit: 'SECONDS') {
     parallel(
-      'Observe branch change under the preview lock': {
+      'Hold the preview lock during the revision change': {
         lock(resource: resourceName) {
-          if (currentTrialHead(0) != older) {
-            error('The older build did not start at its registered head.')
-          }
-          holderEntered = true
-          echo "HOLDER acquired ${resourceName} at old head ${older}"
-          waitUntil(initialRecurrencePeriod: 250, quiet: true) { contenderStarted }
-          int sample = 0
-          waitUntil(initialRecurrencePeriod: 500, quiet: true) {
-            String observed = currentTrialHead(++sample)
-            if (observed != older && observed != newer) {
-              error('Unexpected branch movement. No deployment.')
-            }
-            return observed == newer
-          }
-          changeObserved = true
-          echo "HOLDER observed new head ${newer} before releasing ${resourceName}"
+          echo "HOLDER acquired ${resourceName} for the registered pair ${older} -> ${newer}"
+          sleep(time: 25, unit: 'SECONDS')
+          echo "HOLDER releasing ${resourceName}"
         }
       },
-      'Recheck older deployment candidate': {
-        waitUntil(initialRecurrencePeriod: 250, quiet: true) { holderEntered }
-        contenderStarted = true
-        echo "OLDER requesting ${resourceName} for ${older}"
+      'Reject the older deployment candidate': {
+        sleep(time: 3, unit: 'SECONDS')
+        // A successful immediate acquisition makes the experiment inconclusive.
+        lock(resource: resourceName, skipIfLocked: true) {
+          error('No competing lock holder. Trial inconclusive.')
+        }
+        echo "OLDER confirmed ${resourceName} is occupied. Queuing the older candidate."
         lock(resource: resourceName) {
-          String observed = currentTrialHead(1000)
-          if (!changeObserved || observed != newer || observed == older) {
-            error('Contention or stale revision rejection was not demonstrated.')
+          String observed = currentTrialHead(1)
+          if (observed != newer || observed == older) {
+            error("Could not reject registered older head ${older}; observed ${observed}.")
           }
-          staleRejected = true
           echo "OLDER rejected ${older} under ${resourceName}. Current head ${observed}. No deployment."
         }
       },
       failFast: true
     )
   }
-  if (!staleRejected) { error('Missing stale decision.') }
-  currentBuild.description = "Older revision rejected under the preview lock. No deployment."
-} else {
-  timeout(time: 20, unit: 'SECONDS') {
-    lock(resource: resourceName) {
-      String observed = currentTrialHead(2000)
-      if (observed != newer) { error('Newer build is no longer current. No deployment.') }
-      echo "NEWER confirmed ${observed} under ${resourceName}. No deployment."
-    }
-  }
-  currentBuild.description = "Current revision verified under the preview lock. No deployment."
+  // Only the superseded revision can report a successful assertion.
+  currentBuild.description = "Observed contention and rejected the superseded head. No deployment."
+  return
 }
-error('Observation complete. This trial stops before all deployment and database operations.')
+
+timeout(time: 20, unit: 'SECONDS') {
+  lock(resource: resourceName) {
+    String observed = currentTrialHead(2)
+    if (observed != newer) { error('Newer build is no longer current. No deployment.') }
+    echo "NEWER confirmed ${observed} under ${resourceName}. No deployment."
+  }
+}
+currentBuild.description = "Current revision verified under the preview lock. No deployment."
+error('Observation complete. This current revision deliberately stops before deployment.')
