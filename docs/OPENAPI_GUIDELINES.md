@@ -118,6 +118,14 @@ allowed types. Keep this opt-in aligned with the schema and verify binding with
 Bean Validation; JSON Schema patterns search within values, while generated
 `@Pattern` constraints match the whole value, so patterns must work for both.
 
+JSON Schema string lengths count Unicode code points; Jakarta `@Size` counts
+Java UTF-16 units. For strings requiring matching Unicode character limits,
+use `x-code-point-length: true` to generate Hibernate's existing
+`@CodePointLength` constraint instead of `@Size`. Keep the schema's original
+`minLength`/`maxLength` and verify raw validation, generated Bean Validation
+and HTTP boundary cases with supplementary characters. This is opt-in;
+unannotated properties retain their existing validation behavior.
+
 ## Verification
 
 Runtime validation bounds annotated request bodies before buffering or parsing.

@@ -13,7 +13,7 @@ import uk.gov.hmcts.opal.entity.ThirdPartyContactEntity;
 import uk.gov.hmcts.opal.entity.RespondentAccountEntity;
 import uk.gov.hmcts.opal.exception.ResourceConflictException;
 import uk.gov.hmcts.opal.mapper.RespondentAccountPartyMapperImpl;
-import uk.gov.hmcts.opal.logging.RespondentAccountPartyAlterationLogger;
+import uk.gov.hmcts.opal.logging.RespondentAccountAlterationLogger;
 import uk.gov.hmcts.opal.mapper.RespondentAccountPartyReplacementMapperImpl;
 import uk.gov.hmcts.opal.repository.AliasRepository;
 import uk.gov.hmcts.opal.repository.DebtorDetailRepository;
@@ -64,7 +64,7 @@ class RespondentAccountPartyReplacementServiceTest {
         new RespondentAccountPartyReplacementMapperImpl(), new RespondentAccountPartyRequestNormalizer(),
         mock(RespondentAccountPartyReplacementValidator.class),
         new RespondentAccountPartyChangeDetector(), users, new IfMatchValidator(), responses, entityManager,
-        new RespondentAccountPartyAlterationLogger(events),
+        new RespondentAccountAlterationLogger(events),
         Clock.fixed(Instant.parse("2026-11-30T12:00:00Z"), ZoneOffset.UTC));
 
     @BeforeEach
@@ -126,13 +126,4 @@ class RespondentAccountPartyReplacementServiceTest {
         verifyNoInteractions(audit, reads, events);
     }
 
-    @Test
-    void changedSharedPartyConflictsBeforeAudit() {
-        when(accounts.hasOtherPartyReferences(930001L, 930011L)).thenReturn(true);
-        var request = typedRequest();
-        request.getRespondentAccountParty().getIndividualDetails().setSurname("Wilson");
-        assertThatThrownBy(() -> service.replaceParty(930001L, "\"7\"", request))
-            .isInstanceOf(ResourceConflictException.class);
-        verifyNoInteractions(audit, events);
-    }
 }

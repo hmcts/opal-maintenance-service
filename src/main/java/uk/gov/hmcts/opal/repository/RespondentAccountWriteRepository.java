@@ -26,14 +26,6 @@ public interface RespondentAccountWriteRepository
     List<RespondentAccountAssociationProjection> findRespondentAssociations(@Param("id") Long accountId);
 
     @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM public.respondent_account_parties
-                      WHERE respondent_account_id<>:accountId AND associated_account_id=:partyId
-                        AND association_type='Respondent')
-            OR EXISTS(SELECT 1 FROM public.creditor_accounts WHERE minor_creditor_party_id=:partyId)
-        """, nativeQuery = true)
-    boolean hasOtherPartyReferences(@Param("accountId") Long accountId, @Param("partyId") Long partyId);
-
-    @Query(value = """
         SELECT EXISTS(SELECT 1 FROM public.respondent_accounts
                       WHERE respondent_account_id<>:accountId AND debtor_detail_id=:debtorId)
         """, nativeQuery = true)

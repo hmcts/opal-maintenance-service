@@ -27,6 +27,11 @@ public class RespondentAccountWriteOperationsImpl implements RespondentAccountWr
             || entityManager.getLockMode(lockedAccount) != LockModeType.PESSIMISTIC_WRITE) {
             throw new IllegalStateException("Account version change requires a locked managed account");
         }
+        return advanceVersionIfCurrent(lockedAccount.getRespondentAccountId(), expectedVersion);
+    }
+
+    @Override
+    public long advanceVersionIfCurrent(Long accountId, long expectedVersion) {
         if (expectedVersion < 0 || expectedVersion == Long.MAX_VALUE) {
             throw new IllegalStateException("Account version cannot be advanced");
         }
@@ -34,15 +39,15 @@ public class RespondentAccountWriteOperationsImpl implements RespondentAccountWr
         int changed = entityManager.createNativeQuery("""
             UPDATE public.respondent_accounts SET version_number=:nextVersion
             WHERE respondent_account_id=:id AND version_number=:expectedVersion
-            """).setParameter("id", lockedAccount.getRespondentAccountId())
+            """).setParameter("id", accountId)
             .setParameter("nextVersion", nextVersion).setParameter("expectedVersion", expectedVersion).executeUpdate();
         if (changed != 1) {
             throw new ObjectOptimisticLockingFailureException(RespondentAccountEntity.class,
-                lockedAccount.getRespondentAccountId());
+                accountId);
         }
-        // Hibernate cannot refresh a locked @Immutable/@Version entity. Evict its stale snapshot;
-        // PostgreSQL keeps the row lock until commit, and the saved response is read afresh.
-        entityManager.detach(lockedAccount);
+        // Native writes bypass managed state. Refresh the shared account's version and any changed child links.
+        // A PUT's PostgreSQL row lock remains held until the transaction completes.
+        entityManager.refresh(entityManager.getReference(RespondentAccountEntity.class, accountId));
         return nextVersion;
     }
 }

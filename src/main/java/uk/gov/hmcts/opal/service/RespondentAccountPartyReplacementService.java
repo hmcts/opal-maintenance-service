@@ -18,7 +18,7 @@ import uk.gov.hmcts.opal.exception.ResourceConflictException;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountReplacePartyDetails;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountReplacePartyRequest;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountReplacePartyResponse;
-import uk.gov.hmcts.opal.logging.RespondentAccountPartyAlterationLogger;
+import uk.gov.hmcts.opal.logging.RespondentAccountAlterationLogger;
 import uk.gov.hmcts.opal.mapper.RespondentAccountPartyMapper;
 import uk.gov.hmcts.opal.mapper.RespondentAccountPartyReplacementMapper;
 import uk.gov.hmcts.opal.repository.AliasRepository;
@@ -47,8 +47,8 @@ import static uk.gov.hmcts.opal.validator.RespondentAccountPartyReplacementValid
 
 
 /**
- * Replaces the writable respondent details as one account amendment. The account version protects all related records,
- * and the transaction keeps their updates and audit history atomic.
+ * Replaces the writable respondent details as one account amendment. Respondent Parties belong to one account;
+ * its version protects the related records, and the transaction keeps their updates and audit history atomic.
  */
 @Service
 @RequiredArgsConstructor
@@ -70,7 +70,7 @@ public class RespondentAccountPartyReplacementService {
     private final IfMatchValidator ifMatchValidator;
     private final RespondentAccountResponseValidator responses;
     private final EntityManager entityManager;
-    private final RespondentAccountPartyAlterationLogger alterationLogger;
+    private final RespondentAccountAlterationLogger alterationLogger;
     private final Clock clock;
 
     /**
@@ -330,7 +330,7 @@ public class RespondentAccountPartyReplacementService {
     }
 
     /**
-     * Prevents an amendment from changing personal details that another account also references.
+     * Prevents in-place changes to Debtor Details or third-party contacts referenced by another account.
      */
     private void checkSharing(
           Long accountId,
@@ -340,9 +340,7 @@ public class RespondentAccountPartyReplacementService {
 
         var stored = before.details();
         // A third-party removal changes only this account's link, so it can safely unlink a shared contact.
-        if (((changes.partyChanged() || changes.aliasesChanged())
-              && accountWriteRepository.hasOtherPartyReferences(accountId, stored.getPartyId()))
-              || (changes.debtorChanged() && stored.getDebtorDetailId() != null
+        if ((changes.debtorChanged() && stored.getDebtorDetailId() != null
               && accountWriteRepository.hasOtherDebtorReferences(accountId, stored.getDebtorDetailId()))
               || (changes.thirdPartyChanged() && value(request.getThirdPartyDetails()) != null
               && stored.getThirdPartyContactId() != null
