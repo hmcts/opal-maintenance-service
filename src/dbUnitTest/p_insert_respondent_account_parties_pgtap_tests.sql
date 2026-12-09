@@ -11,6 +11,7 @@
  * Date        Author         Ticket        Nature of Change
  * ----------  -------------  ------------  ----------------------------------------
  * 16/10/2026  Frankie Moran  PO-10649      Initial pgTAP test suite.
+ * 09/12/2026  Senna Semakula-Buuza  PO-12604  Verify native Applicant duplicate rejection.
  */
 
 -- OPAL-DB-UPGRADE {"id":"p_insert_respondent_account_parties.create","candidate":"ddl/V1_57__create_p_insert_respondent_account_parties_procedure.sql","scope":"both","data":"migration-created-only","inputs":["src/main/resources/db/migration/ddl/V1_2__create_countries_table.sql","src/main/resources/db/migration/ddl/V1_6__create_business_units_table.sql","src/main/resources/db/migration/ddl/V1_9__create_major_creditors_table.sql","src/main/resources/db/migration/ddl/V1_11__create_maintenance_applications_table.sql","src/main/resources/db/migration/ddl/V1_14__create_draft_casefiles_table.sql","src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_26__create_respondent_accounts_table.sql","src/main/resources/db/migration/ddl/V1_27__create_creditor_accounts_table.sql","src/main/resources/db/migration/ddl/V1_28__create_respondent_account_parties_table.sql","src/main/resources/db/migration/ddl/V1_30__add_draft_casefiles_account_id_foreign_key.sql"],"contract":{"type":"additive","objects":{"created":[{"kind":"routine","identity":"public.p_insert_respondent_account_parties(bigint,bigint,public.t_association_type_enum)"}],"replaced":[]},"preserve":{"rows":["public.respondent_account_parties","public.respondent_accounts","public.creditor_accounts","public.parties","public.major_creditors"],"tables":["public.respondent_account_parties","public.respondent_accounts","public.creditor_accounts","public.parties","public.major_creditors"],"routines":[],"enums":["public.t_association_type_enum","public.t_creditor_account_type_enum","public.t_party_account_type_enum"],"sequences":["public.respondent_account_party_id_seq"]},"assertion":"respondent_account_parties.create"}}
@@ -171,6 +172,7 @@ SELECT
 FROM (VALUES
     (-1064901::BIGINT,'SYN-RAP-A'),
     (-1064902,'SYN-RAP-B'),
+    (-1064903,'SYN-RAP-C'),
     (-5000000100,'SYN-RAP-WIDE')
 ) AS f(id,number);
 INSERT INTO public.major_creditors (
@@ -642,7 +644,12 @@ $cases$;
 -- Setup: Inspect the single typed identity, argument arrays, ownership/default and comment.
 -- Expected: No output/default/overload or invented polymorphic FK; native sequence remains owned.
 -- -----------------------------------------------------------------------------
-SELECT plan(14 + 4*(SELECT COUNT(*)::INTEGER FROM rap_cases));
+SELECT :'opal_assertion_group' = 'respondent_account_parties.current' AS rap_current \gset
+\if :rap_current
+UPDATE rap_cases SET parent_id = '-1064902' WHERE label = 'other-eligible-mn';
+UPDATE rap_cases SET parent_id = '-1064903' WHERE label = 'overlap-applicant-valid';
+\endif
+SELECT plan(14 + 4*(SELECT COUNT(*)::INTEGER FROM rap_cases) + CASE WHEN :'rap_current'::boolean THEN 3 ELSE 0 END);
 SELECT ok((SELECT prokind='p' AND pronargs=3 AND prorettype='void'::REGTYPE AND NOT proretset
     FROM pg_proc WHERE oid=TO_REGPROCEDURE(
         'public.p_insert_respondent_account_parties(bigint,bigint,public.t_association_type_enum)')),
@@ -681,6 +688,18 @@ SELECT ok(NOT EXISTS(SELECT 1 FROM pg_constraint c JOIN pg_attribute a
 -- Expected: Four assertions per case with no successful fallback or internal retry.
 -- -----------------------------------------------------------------------------
 SELECT * FROM pg_temp.rap_run_cases();
+
+-- Scenario: The writer propagates Applicant uniqueness on the current schema.
+-- Setup: Repeat the valid Applicant call after the first insertion has succeeded.
+-- Expected: The native index diagnostic reaches the caller and scoped rows are preserved.
+\if :rap_current
+SELECT pg_temp.rap_rows()::text AS rap_before_duplicate \gset
+SELECT pg_temp.rap_probe('-1064901','-1064921','Applicant')::text AS rap_applicant_duplicate \gset
+SELECT is(:'rap_applicant_duplicate'::jsonb->>'state', '23505', 'helper rethrows Applicant uniqueness SQLSTATE');
+SELECT is(:'rap_applicant_duplicate'::jsonb->>'constraint',
+    'respondent_account_parties_applicant_respondent_account_id_idx', 'helper retains native index diagnostic');
+SELECT is(pg_temp.rap_rows(), :'rap_before_duplicate'::jsonb, 'rejected Applicant write preserves scoped rows');
+\endif
 
 -- -----------------------------------------------------------------------------
 -- Scenario: Repeat calls insert distinct rows and caller rollback removes its own insertion.
