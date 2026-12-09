@@ -55,6 +55,16 @@ class ApplicantAccountHeaderSchemaTest {
     }
 
     @Test
+    void acceptsSurnameOnlyIndividualButStillRequiresSurname() {
+        var body = valid();
+        var individual = (ObjectNode) body.at("/party_details/individual_details");
+        individual.remove("forenames");
+        assertThatCode(() -> validate(body)).doesNotThrowAnyException();
+        individual.remove("surname");
+        rejects(body);
+    }
+
+    @Test
     void rejectsUnknownStatusAndMismatchedDisplayName() {
         var body = valid();
         var status = (ObjectNode) body.path("account_status_reference");

@@ -69,6 +69,19 @@ class ApplicantAccountHeaderServiceTest {
     }
 
     @Test
+    void returnsSurnameOnlyIndividualHeaderWithGoverningVersion() {
+        when(source.findApplicants(101L)).thenReturn(List.of(new ApplicantAccountHeaderData(
+            101L, 201L, 301L, 401L, "SYNTHETIC101", (short) 44, 7L,
+            false, null, null, "Applicant", null, "L", true, new BigDecimal("12.75"), true)));
+
+        var result = service.getApplicantAccountHeaderSummary(101L);
+        assertThat(result.version()).isEqualTo(7L);
+        assertThat(result.response().getPartyDetails().getIndividualDetails().getForenames()).isNull();
+        assertThat(result.response().getPartyDetails().getIndividualDetails().getSurname()).isEqualTo("Applicant");
+        assertThat(result.response().getPartyDetails().getOrganisationDetails()).isNull();
+    }
+
+    @Test
     void organisationNonCreditorOmitsIndividualAndPayoutBranches() {
         when(source.findApplicants(101L)).thenReturn(List.of(data(101L, 7L, "C", true, false, null, null)));
         var body = service.getApplicantAccountHeaderSummary(101L).response();

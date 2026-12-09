@@ -111,6 +111,25 @@ class ApplicantAccountHeaderIntegrationTest extends BaseIntegrationTest {
     @Test
     @JiraStory("PO-11778")
     @JiraEpic("PO-6507")
+    void returnsSurnameOnlyIndividualHeaderWithoutInventingForenames() throws Exception {
+        when(source.findApplicants(101L)).thenReturn(List.of(new ApplicantAccountHeaderData(
+            101L, 201L, 301L, 401L, "SYNTHETIC101", (short) 44, 7L,
+            false, null, null, "Applicant", null, "L", true, new BigDecimal("12.75"), true)));
+
+        var result = mvc.perform(request(6L)).andExpect(status().isOk())
+            .andExpect(header().string("ETag", "\"7\""))
+            .andExpect(jsonPath("$.applicant_account_id").value("101"))
+            .andExpect(jsonPath("$.version").value(7))
+            .andExpect(jsonPath("$.party_details.individual_details.surname").value("Applicant"))
+            .andExpect(jsonPath("$.party_details.individual_details.forenames").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.party_details.organisation_details").doesNotHaveJsonPath())
+            .andReturn();
+        schemas.validate("ApplicantAccountHeaderSummaryResponse", result.getResponse().getContentAsByteArray());
+    }
+
+    @Test
+    @JiraStory("PO-11778")
+    @JiraEpic("PO-6507")
     void organisationAndNonCreditorOmitInapplicableFields() throws Exception {
         when(source.findApplicants(101L)).thenReturn(List.of(data(true, false, "C", null, 7L)));
         var result = mvc.perform(request(6L)).andExpect(status().isOk())

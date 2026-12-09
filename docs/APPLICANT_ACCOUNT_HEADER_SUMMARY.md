@@ -40,7 +40,8 @@ by the mocks.
 - `version`: non-negative int64; the operation uses the same creditor
   version as existing Applicant reads and returns it as a quoted ETag.
 - `party_details`: organisation Boolean and exactly one name branch. Individual
-  details contain required forenames/surname and optional title; organisation
+  details contain required surname and optional forenames/title; absent forenames
+  are omitted, matching the publication contract. Organisation
   details contain only the required organisation name. Party identifiers remain
   at the root. Full details, addresses, contact, restrictions and banking are
   not permitted in this projection.

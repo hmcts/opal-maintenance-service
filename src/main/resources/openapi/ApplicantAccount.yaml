@@ -364,7 +364,7 @@ components:
       type: "object"
       additionalProperties: false
       x-omit-absent-fields: true
-      required: ["forenames", "surname"]
+      required: ["surname"]
       properties:
         title:
           type: "string"
