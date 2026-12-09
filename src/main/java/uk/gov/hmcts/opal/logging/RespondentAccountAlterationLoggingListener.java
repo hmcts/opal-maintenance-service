@@ -7,7 +7,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import uk.gov.hmcts.opal.event.RespondentAccountAlterationEvent;
 import uk.gov.hmcts.opal.event.RespondentAccountAlterationEvent.Operation;
-import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory;
+import uk.gov.hmcts.opal.event.AccountParticipantCategory;
 import uk.gov.hmcts.opal.logging.integration.dto.IdentifierType;
 import uk.gov.hmcts.opal.logging.integration.dto.ParticipantIdentifier;
 import uk.gov.hmcts.opal.logging.integration.dto.PersonalDataProcessingCategory;
@@ -25,7 +25,7 @@ public class RespondentAccountAlterationLoggingListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = false)
     public void onAlteration(RespondentAccountAlterationEvent event) {
-        for (ParticipantCategory category : ParticipantCategory.values()) {
+        for (AccountParticipantCategory category : AccountParticipantCategory.values()) {
             var ids = event.participantIdsByCategory().get(category);
             if (ids == null || ids.isEmpty()) {
                 continue;
@@ -51,24 +51,24 @@ public class RespondentAccountAlterationLoggingListener {
         }
     }
 
-    private static String operationName(Operation operation, ParticipantCategory category) {
+    private static String operationName(Operation operation, AccountParticipantCategory category) {
         return switch (operation) {
             case AMEND_CASE_INFORMATION -> "Amend Case Information - Respondent";
             case AMEND_RESPONDENT_DETAILS -> switch (category) {
                     case RESPONDENT -> "Amend Respondent Details - Respondent";
-                    case APPLICANT -> throw new IllegalArgumentException("Invalid alteration category");
+                    case APPLICANT, MINOR_CREDITOR -> throw new IllegalArgumentException("Invalid alteration category");
                     case THIRD_PARTY -> "Amend Respondent Details - Third Party";
                     case EMPLOYER -> "Amend Respondent Details - Employer";
                 };
         };
     }
 
-    private static LiveIdentifierType identifierType(ParticipantCategory category) {
+    private static LiveIdentifierType identifierType(AccountParticipantCategory category) {
         return switch (category) {
             case RESPONDENT -> LiveIdentifierType.RM_PARTY_ID;
             case THIRD_PARTY -> LiveIdentifierType.RM_THIRD_PARTY_CONTACT_ID;
             case EMPLOYER -> LiveIdentifierType.RM_DEBTOR_DETAIL_ID;
-            case APPLICANT -> throw new IllegalArgumentException("Invalid alteration category");
+            case APPLICANT, MINOR_CREDITOR -> throw new IllegalArgumentException("Invalid alteration category");
         };
     }
 

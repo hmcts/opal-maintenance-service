@@ -6,7 +6,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import uk.gov.hmcts.opal.authorisation.MaintenanceUser;
 import uk.gov.hmcts.opal.dto.RespondentAccountPartyChanges;
 import uk.gov.hmcts.opal.event.RespondentAccountAlterationEvent;
-import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory;
+import uk.gov.hmcts.opal.event.AccountParticipantCategory;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountReplacePartyResponse;
 import uk.gov.hmcts.opal.mapper.RespondentAccountPartyMapperImpl;
 
@@ -31,9 +31,10 @@ class RespondentAccountAlterationLoggerTest {
         logger.logAlteration(930401L, response(), new RespondentAccountPartyChanges(true, true, true, true, true),
             user, occurredAt);
         var event = captured();
-        assertThat(event.participantIdsByCategory()).containsEntry(ParticipantCategory.RESPONDENT, List.of(930011L))
-            .containsEntry(ParticipantCategory.EMPLOYER, List.of(930301L))
-            .containsEntry(ParticipantCategory.THIRD_PARTY, List.of(930401L)).hasSize(3);
+        assertThat(event.participantIdsByCategory())
+            .containsEntry(AccountParticipantCategory.RESPONDENT, List.of(930011L))
+            .containsEntry(AccountParticipantCategory.EMPLOYER, List.of(930301L))
+            .containsEntry(AccountParticipantCategory.THIRD_PARTY, List.of(930401L)).hasSize(3);
         assertThat(event.userId()).isEqualTo(123L);
         assertThat(event.occurredAt()).isEqualTo(occurredAt);
         assertThat(event.ipAddress()).isEqualTo("192.0.2.1");
@@ -47,15 +48,15 @@ class RespondentAccountAlterationLoggerTest {
         logger.logAlteration(930401L, response, new RespondentAccountPartyChanges(false, false, false, false, true),
             user, occurredAt);
         assertThat(captured().participantIdsByCategory())
-            .containsOnlyKeys(ParticipantCategory.THIRD_PARTY)
-            .containsEntry(ParticipantCategory.THIRD_PARTY, List.of(930401L));
+            .containsOnlyKeys(AccountParticipantCategory.THIRD_PARTY)
+            .containsEntry(AccountParticipantCategory.THIRD_PARTY, List.of(930401L));
     }
 
     @Test
     void otherPersonalInformationBelongsToTheRespondent() {
         logger.logAlteration(930401L, response(), new RespondentAccountPartyChanges(false, false, false, true, false),
             user, occurredAt);
-        assertThat(captured().participantIdsByCategory()).containsOnlyKeys(ParticipantCategory.RESPONDENT);
+        assertThat(captured().participantIdsByCategory()).containsOnlyKeys(AccountParticipantCategory.RESPONDENT);
     }
 
     @Test

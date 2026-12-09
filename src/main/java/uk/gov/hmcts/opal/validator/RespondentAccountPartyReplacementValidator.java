@@ -125,7 +125,7 @@ public class RespondentAccountPartyReplacementValidator {
             throw invalid();
         }
         String reason = individual.getRestrictionReason();
-        boolean restricted = Boolean.TRUE.equals(individual.getRestrictPersonalInformation());
+        boolean restricted = Boolean.TRUE.equals(individual.isRestrictPersonalInformation());
         if ((restricted && (reason == null || reason.isBlank())) || (!restricted && reason != null)
               || (reason != null && reason.length() > 250 && !reason.equals(stored.details().getRestrictionReason()))) {
             throw invalid();
