@@ -603,7 +603,6 @@ components:
       additionalProperties: false
       x-omit-absent-fields: true
       required:
-        - "forenames"
         - "surname"
         - "restrict_personal_information"
       properties:
@@ -626,7 +625,6 @@ components:
       additionalProperties: false
       x-omit-absent-fields: true
       required:
-        - "forenames"
         - "surname"
         - "restrict_personal_information"
       properties:

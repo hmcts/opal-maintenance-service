@@ -28,6 +28,32 @@ class ApplicantAccountAtAGlanceSchemaTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"applicant", "respondent", "both"})
+    void acceptsPublishedIndividualsWithoutForenames(String missingForenames) {
+        var body = valid();
+        if (!"respondent".equals(missingForenames)) {
+            ((ObjectNode) body.at("/applicant_account_party/party_details/individual_details")).remove("forenames");
+        }
+        if (!"applicant".equals(missingForenames)) {
+            ((ObjectNode) body.path("respondent_individual_details")).remove("forenames");
+        }
+        assertThatCode(() -> validate(body)).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/applicant_account_party/party_details/individual_details",
+        "/respondent_individual_details"})
+    void stillRequiresSurnameAndRestrictionFlagForBothIndividuals(String path) {
+        var body = valid();
+        var individual = (ObjectNode) body.at(path);
+        individual.remove("surname");
+        assertThatThrownBy(() -> validate(body)).isInstanceOf(OpalApiException.class);
+        individual.put("surname", "Synthetic");
+        individual.remove("restrict_personal_information");
+        assertThatThrownBy(() -> validate(body)).isInstanceOf(OpalApiException.class);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"respondent_account_id", "respondent_account_number", "applicant_account_party",
         "respondent_individual_details", "is_creditor", "version"})
     void requiresRootReferencesAndVersion(String field) {

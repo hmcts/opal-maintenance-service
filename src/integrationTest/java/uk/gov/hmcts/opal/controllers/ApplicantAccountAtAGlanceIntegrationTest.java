@@ -2,6 +2,8 @@ package uk.gov.hmcts.opal.controllers;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -97,6 +99,34 @@ class ApplicantAccountAtAGlanceIntegrationTest extends BaseIntegrationTest {
         assertThat(event.getValue().partyIds()).containsExactlyInAnyOrder(401L, 501L);
         assertThat(event.getValue().userId()).isEqualTo(123L);
         assertThat(event.getValue().occurredAt()).isNotNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,false", "false,true", "true,true"})
+    @JiraStory("PO-11777")
+    @JiraEpic("PO-6507")
+    void returnsPublishedIndividualsWithoutForenames(boolean applicantMissing, boolean respondentMissing)
+        throws Exception {
+        var row = data(false, true, true);
+        var applicant = row.applicant().toBuilder().party(row.applicant().getParty().toBuilder()
+            .forenames(applicantMissing ? null : "Synthetic").build()).build();
+        var respondent = row.respondent().toBuilder().forenames(respondentMissing ? null : "Synthetic").build();
+        when(source.findApplicants(101L)).thenReturn(List.of(new ApplicantAccountAtAGlanceData(
+            applicant, row.relationshipId(), row.respondentAccountId(), row.respondentAccountNumber(),
+            respondent, row.creditor(), row.payByBacs())));
+
+        var result = mvc.perform(request(6L)).andExpect(status().isOk())
+            .andExpect(header().string("ETag", "\"7\""))
+            .andExpect(jsonPath("$.applicant_account_party.party_details.individual_details.surname")
+                .value("Applicant"))
+            .andExpect(jsonPath("$.respondent_individual_details.surname").value("Respondent"));
+        String applicantForenames = "$.applicant_account_party.party_details.individual_details.forenames";
+        String respondentForenames = "$.respondent_individual_details.forenames";
+        result.andExpect(applicantMissing ? jsonPath(applicantForenames).doesNotHaveJsonPath()
+            : jsonPath(applicantForenames).value("Synthetic"));
+        result.andExpect(respondentMissing ? jsonPath(respondentForenames).doesNotHaveJsonPath()
+            : jsonPath(respondentForenames).value("Synthetic"));
+        schemas.validate("ApplicantAccountAtAGlanceResponse", result.andReturn().getResponse().getContentAsByteArray());
     }
 
     @Test
