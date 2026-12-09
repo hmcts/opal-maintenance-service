@@ -48,7 +48,7 @@ class MaintenanceApplicationServiceTest {
             assertThat(item.getApplicationCode()).isEqualTo("APP00001");
             assertThat(item.getApplicationTitle()).isEqualTo("Example");
             assertThat(item.getApplicationGroup()).isEqualTo("Create Casefile");
-            assertThat(item.getActive()).isFalse();
+            assertThat(item.isActive()).isFalse();
         });
         verify(repository).findMaintenanceApplications("Create Casefile", active);
     }

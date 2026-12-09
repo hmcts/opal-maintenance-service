@@ -6,8 +6,10 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import uk.gov.hmcts.opal.authorisation.MaintenanceUser;
 import uk.gov.hmcts.opal.common.logging.LogUtil;
-import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent;
-import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory;
+import uk.gov.hmcts.opal.event.AccountConsultationEvent;
+import uk.gov.hmcts.opal.event.AccountParticipantCategory;
+import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderIndividualDetails;
+import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountApplicantIndividual;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountApplicantSummary;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountAtAGlanceResponse;
@@ -29,12 +31,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Stream;
 
-import static uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory.APPLICANT;
-import static uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory.RESPONDENT;
+import static java.lang.Boolean.TRUE;
+import static uk.gov.hmcts.opal.event.AccountParticipantCategory.APPLICANT;
+import static uk.gov.hmcts.opal.event.AccountParticipantCategory.RESPONDENT;
 
 /**
- * Selects participants whose personal data is returned and publishes their internal audit event. The
- * listener sends the Consultation log after commit; the event contains source record IDs and actor metadata only.
+ * Selects participants whose personal data is returned and publishes their internal audit event. The listener sends the
+ * Consultation log after commit; the event contains source record IDs and actor metadata only.
  */
 @Component
 @RequiredArgsConstructor
@@ -51,7 +54,31 @@ public class ConsultationLogger {
         publishConsultation(resolve(respondentPartyId, response), user, occurredAt);
     }
 
-    /** Header returns its Party ID, so no separate identifier is needed from the stored projection. */
+    /**
+     * Minor Creditor Header exposes only the selected Party's name and identifier.
+     */
+    public void logConsultation(
+        MinorCreditorAccountHeaderResponse response,
+        MaintenanceUser user,
+        Instant occurredAt
+    ) {
+        var party = response.getPartyDetails();
+        var individual = party.getIndividualDetails();
+        if (!party.isOrganisation() && anyIndividualDetailsPresent(individual)) {
+            publishConsultation(
+                Map.of(
+                    AccountParticipantCategory.MINOR_CREDITOR,
+                    List.of(requirePartyId(party.getPartyId()))
+                ),
+                user,
+                occurredAt
+            );
+        }
+    }
+
+    /**
+     * Header returns its Party ID, so no separate identifier is needed from the stored projection.
+     */
     public void logConsultation(
         RespondentAccountHeaderResponse response,
         MaintenanceUser user,
@@ -61,8 +88,8 @@ public class ConsultationLogger {
     }
 
     /**
-     * Party returns its Party ID. Employment and third-party details omit their source record keys,
-     * so those keys are supplied separately for the corresponding Consultation entries.
+     * Party returns its Party ID. Employment and third-party details omit their source record keys, so those keys are
+     * supplied separately for the corresponding Consultation entries.
      */
     public void logConsultation(
         Long debtorDetailId,
@@ -74,18 +101,28 @@ public class ConsultationLogger {
         publishConsultation(resolve(debtorDetailId, thirdPartyContactId, response), user, occurredAt);
     }
 
+    private static boolean anyIndividualDetailsPresent(MinorCreditorAccountHeaderIndividualDetails individual) {
+        return individual != null
+            && anyNonNull(
+                individual.getTitle(),
+                individual.getForenames(),
+                individual.getSurname()
+            );
+    }
+
     private void publishConsultation(
-        Map<ParticipantCategory, List<Long>> participantIdsByCategory,
+        Map<AccountParticipantCategory, List<Long>> participantIdsByCategory,
         MaintenanceUser user,
         Instant occurredAt
     ) {
         if (!participantIdsByCategory.isEmpty()) {
-            publisher.publishEvent(new RespondentAccountPersonalDataEvent(
+            publisher.publishEvent(new AccountConsultationEvent(
                 user.userId(),
                 requestIp(user),
                 occurredAt,
                 LogUtil.getOrCreateOpalOperationId(),
-                participantIdsByCategory));
+                participantIdsByCategory
+            ));
         }
     }
 
@@ -97,11 +134,12 @@ public class ConsultationLogger {
      * @param response          mapped representation prepared for the caller
      * @return Party IDs grouped by role, or an empty map when no individual's personal data is returned
      */
-    private Map<ParticipantCategory, List<Long>> resolve(
+    private Map<AccountParticipantCategory, List<Long>> resolve(
         Long respondentPartyId,
         RespondentAccountAtAGlanceResponse response
     ) {
-        Map<ParticipantCategory, List<Long>> partyIdsByCategory = new EnumMap<>(ParticipantCategory.class);
+        Map<AccountParticipantCategory, List<Long>> partyIdsByCategory =
+            new EnumMap<>(AccountParticipantCategory.class);
 
         if (containsRespondentPersonalDetails(response)) {
             partyIdsByCategory.put(
@@ -117,17 +155,17 @@ public class ConsultationLogger {
         return partyIdsByCategory;
     }
 
-    private Map<ParticipantCategory, List<Long>> resolve(RespondentAccountHeaderResponse response) {
+    private Map<AccountParticipantCategory, List<Long>> resolve(RespondentAccountHeaderResponse response) {
         if (personalDetailsPresent(response.getIndividualDetails())) {
             return Map.of(RESPONDENT, List.of(requirePartyId(response.getPartyId())));
         }
         return Map.of();
     }
 
-    private Map<ParticipantCategory, List<Long>> resolve(
+    private Map<AccountParticipantCategory, List<Long>> resolve(
         Long debtorDetailId, Long thirdPartyContactId, RespondentAccountPartyResponse response
     ) {
-        Map<ParticipantCategory, List<Long>> participants = new EnumMap<>(ParticipantCategory.class);
+        Map<AccountParticipantCategory, List<Long>> participants = new EnumMap<>(AccountParticipantCategory.class);
         var returned = response.getRespondentAccountParty();
         if (returned == null) {
             return participants;
@@ -135,20 +173,27 @@ public class ConsultationLogger {
         if (personalDetailsPresent(returned.getIndividualDetails())
             || addressDetailsPresent(returned.getAddressDetails())
             || contactDetailsPresent(returned.getContactDetails())) {
-            participants.put(ParticipantCategory.RESPONDENT, List.of(requirePartyId(returned.getPartyId())));
+            participants.put(AccountParticipantCategory.RESPONDENT, List.of(requirePartyId(returned.getPartyId())));
         }
         var thirdParty = returned.getThirdPartyDetails();
-        if (thirdParty != null && (any(thirdParty.getName(), thirdParty.getRelationship(), thirdParty.getReference())
-            || addressDetailsPresent(thirdParty.getAddress()))) {
-            participants.put(ParticipantCategory.THIRD_PARTY,
-                List.of(requireParticipantId(thirdPartyContactId)));
+        if (thirdParty != null && (
+            anyNonNull(thirdParty.getName(), thirdParty.getRelationship(), thirdParty.getReference())
+                || addressDetailsPresent(thirdParty.getAddress()))) {
+            participants.put(
+                AccountParticipantCategory.THIRD_PARTY,
+                List.of(requireParticipantId(thirdPartyContactId))
+            );
         }
         var employer = returned.getEmploymentDetails();
-        if (employer != null && (any(employer.getEmployerName(), employer.getEmployeeReference(),
-            employer.getEmployerEmailAddress(), employer.getEmployerTelephoneNumber())
+        if (employer != null && (anyNonNull(
+            employer.getEmployerName(), employer.getEmployeeReference(),
+            employer.getEmployerEmailAddress(), employer.getEmployerTelephoneNumber()
+        )
             || addressDetailsPresent(employer.getEmployerAddress()))) {
-            participants.put(ParticipantCategory.EMPLOYER,
-                List.of(requireParticipantId(debtorDetailId)));
+            participants.put(
+                AccountParticipantCategory.EMPLOYER,
+                List.of(requireParticipantId(debtorDetailId))
+            );
         }
         return participants;
     }
@@ -181,7 +226,7 @@ public class ConsultationLogger {
     }
 
     private static boolean isIndividual(RespondentAccountSummaryParty party) {
-        return !Boolean.TRUE.equals(party.getOrganisation());
+        return !TRUE.equals(party.isOrganisation());
     }
 
     /**
@@ -201,53 +246,60 @@ public class ConsultationLogger {
 
     private static boolean personalDetailsPresent(RespondentAccountHeaderIndividual value) {
         return value != null
-            && any(value.getTitle(), value.getForenames(), value.getSurname());
+            && anyNonNull(value.getTitle(), value.getForenames(), value.getSurname());
     }
 
     private static boolean personalDetailsPresent(RespondentAccountSummaryIndividual value) {
         return value != null
-            && any(
-                value.getTitle(),
-                value.getForenames(),
-                value.getSurname(),
-                value.getDateOfBirth(),
-                value.getRestrictPersonalInformation());
+            && anyNonNull(
+            value.getTitle(),
+            value.getForenames(),
+            value.getSurname(),
+            value.getDateOfBirth(),
+            value.isRestrictPersonalInformation()
+        );
     }
 
     private static boolean personalDetailsPresent(RespondentAccountApplicantIndividual value) {
         return value != null
-            && any(
-                value.getTitle(),
-                value.getForenames(),
-                value.getSurname(),
-                value.getRestrictPersonalInformation());
+            && anyNonNull(
+            value.getTitle(),
+            value.getForenames(),
+            value.getSurname(),
+            value.isRestrictPersonalInformation()
+        );
     }
 
     private static boolean personalDetailsPresent(RespondentAccountPartyIndividual value) {
-        return value != null && (any(value.getTitle(), value.getForenames(), value.getSurname(), value.getDateOfBirth(),
+        return value != null && (anyNonNull(
+            value.getTitle(), value.getForenames(), value.getSurname(), value.getDateOfBirth(),
             value.getAge(), value.getNationalInsuranceNumber(), value.getOtherPersonalInformation(),
-            value.getRestrictPersonalInformation(), value.getRestrictionReason())
+            value.isRestrictPersonalInformation(), value.getRestrictionReason()
+        )
             || value.getAliases() != null && value.getAliases().stream()
-                .anyMatch(alias -> any(alias.getForenames(), alias.getSurname())));
+            .anyMatch(alias -> anyNonNull(alias.getForenames(), alias.getSurname())));
     }
 
     private static boolean addressDetailsPresent(RespondentAccountSummaryAddress value) {
         return value != null
-            && any(
-                value.getAddressLine1(),
-                value.getAddressLine2(),
-                value.getAddressLine3(),
-                value.getAddressLine4(),
-                value.getAddressLine5(),
-                value.getPostcode(),
-                value.getCountryId(),
-                value.getCountryName());
+            && anyNonNull(
+            value.getAddressLine1(),
+            value.getAddressLine2(),
+            value.getAddressLine3(),
+            value.getAddressLine4(),
+            value.getAddressLine5(),
+            value.getPostcode(),
+            value.getCountryId(),
+            value.getCountryName()
+        );
     }
 
     private static boolean addressDetailsPresent(RespondentAccountPartyAddress value) {
-        return value != null && any(value.getAddressLine1(), value.getAddressLine2(), value.getAddressLine3(),
+        return value != null && anyNonNull(
+            value.getAddressLine1(), value.getAddressLine2(), value.getAddressLine3(),
             value.getAddressLine4(), value.getAddressLine5(), value.getPostcode(),
-            value.getCountryId(), value.getCountryName());
+            value.getCountryId(), value.getCountryName()
+        );
     }
 
     private static boolean contactDetailsPresent(RespondentAccountSummaryContact value) {
@@ -255,11 +307,13 @@ public class ConsultationLogger {
     }
 
     private static boolean contactDetailsPresent(RespondentAccountPartyContact value) {
-        return value != null && any(value.getPrimaryEmailAddress(), value.getSecondaryEmailAddress(),
-            value.getMainTelephoneNumber(), value.getOtherTelephoneNumber());
+        return value != null && anyNonNull(
+            value.getPrimaryEmailAddress(), value.getSecondaryEmailAddress(),
+            value.getMainTelephoneNumber(), value.getOtherTelephoneNumber()
+        );
     }
 
-    private static boolean any(Object... values) {
+    private static boolean anyNonNull(Object... values) {
         // Presence matters: a returned false restriction flag is still information about the individual.
         return Stream.of(values).anyMatch(Objects::nonNull);
     }

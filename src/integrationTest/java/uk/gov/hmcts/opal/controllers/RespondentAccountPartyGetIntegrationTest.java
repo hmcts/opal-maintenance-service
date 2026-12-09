@@ -38,11 +38,11 @@ import org.springframework.web.context.request.RequestContextHolder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import uk.gov.hmcts.opal.BaseIntegrationTest;
-import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory;
-import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent;
+import uk.gov.hmcts.opal.event.AccountParticipantCategory;
+import uk.gov.hmcts.opal.event.AccountConsultationEvent;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyResponse;
 import uk.gov.hmcts.opal.logging.ConsultationLogger;
-import uk.gov.hmcts.opal.logging.RespondentAccountPersonalDataLoggingListener;
+import uk.gov.hmcts.opal.logging.AccountConsultationLoggingListener;
 import uk.gov.hmcts.opal.logging.integration.dto.PersonalDataProcessingCategory;
 import uk.gov.hmcts.opal.logging.integration.dto.PersonalDataProcessingLogDetails;
 import uk.gov.hmcts.opal.logging.integration.service.LoggingService;
@@ -496,8 +496,8 @@ class RespondentAccountPartyGetIntegrationTest extends BaseIntegrationTest {
     @JiraStory("PO-11784")
     @JiraEpic("PO-6507")
     void outsideTransactionEventDoesNotPublish() {
-        events.publishEvent(new RespondentAccountPersonalDataEvent(123L, "192.0.2.1", NOW, "synthetic-operation-id",
-            Map.of(ParticipantCategory.RESPONDENT, List.of(920011L))));
+        events.publishEvent(new AccountConsultationEvent(123L, "192.0.2.1", NOW, "synthetic-operation-id",
+            Map.of(AccountParticipantCategory.RESPONDENT, List.of(920011L))));
         verifyNoInteractions(logging);
     }
 
@@ -518,7 +518,7 @@ class RespondentAccountPartyGetIntegrationTest extends BaseIntegrationTest {
             }
             return true;
         });
-        Logger logger = (Logger) LoggerFactory.getLogger(RespondentAccountPersonalDataLoggingListener.class);
+        Logger logger = (Logger) LoggerFactory.getLogger(AccountConsultationLoggingListener.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
         logger.addAppender(appender);

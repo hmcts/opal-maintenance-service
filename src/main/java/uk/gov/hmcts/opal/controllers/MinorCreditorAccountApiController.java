@@ -1,0 +1,33 @@
+package uk.gov.hmcts.opal.controllers;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import uk.gov.hmcts.opal.common.launchdarkly.FeatureToggle;
+import uk.gov.hmcts.opal.generated.http.api.MinorCreditorAccountApi;
+import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderResponse;
+import uk.gov.hmcts.opal.service.MinorCreditorAccountService;
+
+import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
+
+@RestController
+@RequiredArgsConstructor
+public class MinorCreditorAccountApiController implements MinorCreditorAccountApi {
+
+    private final MinorCreditorAccountService service;
+
+    @Override
+    // Negotiate successful JSON separately from the generated interface's Problem JSON media type.
+    @GetMapping(value = "/minor-creditor-accounts/{creditorAccountId}/header-summary",
+        produces = APPLICATION_JSON_VALUE)
+    @FeatureToggle(feature = "release-1c-rm-account-details")
+    public ResponseEntity<MinorCreditorAccountHeaderResponse> getMinorCreditorAccountHeaderSummary(
+        Long creditorAccountId
+    ) {
+        var result = service.getHeaderSummary(creditorAccountId);
+        return ResponseEntity.ok()
+            .eTag(Long.toString(result.version()))
+            .body(result.response());
+    }
+}
