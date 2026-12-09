@@ -1,81 +1,125 @@
 #!groovy
+import uk.gov.hmcts.contino.GithubAPI
+
 @Library("Infrastructure@2.16.0")
-import uk.gov.hmcts.contino.Environment
-import uk.gov.hmcts.contino.ProjectBranch
 
-// Only public GitHub revision metadata. A failed or unexpected reply stops the trial.
-String currentTrialHead(int sample) {
-  def reply = httpRequest(
-    url: "https://api.github.com/repos/hmcts/opal-maintenance-service/commits/codex%2FPO-12530?trial=${env.CHANGE_ID}-${env.BUILD_NUMBER}-${sample}",
-    httpMode: 'GET', timeout: 5, validResponseCodes: '200', quiet: true,
-    consoleLogResponseBody: false,
-    customHeaders: [[name: 'Accept', value: 'application/vnd.github.sha'],
-                    [name: 'Cache-Control', value: 'no-cache']]
-  )
-  String head = reply.content.trim()
-  if (!(head ==~ /[0-9a-f]{40}/)) {
-    error('GitHub did not return a single commit ID')
-  }
-  return head
-}
+def type = "java"
+def product = "opal"
+def component = "maintenance-service"
 
-if (env.CHANGE_ID != '392' ||
-    env.BRANCH_NAME != "PR-${env.CHANGE_ID}" ||
-    !env.JOB_NAME.endsWith("/opal-maintenance-service/PR-${env.CHANGE_ID}") ||
-    env.CHANGE_BRANCH != 'codex/PO-12530' || env.CHANGE_TARGET != 'master' || env.CHANGE_FORK ||
-    !(env.CHANGE_TITLE ==~ /PO-12530 preview trial [0-9a-f]{40} to [0-9a-f]{40}/)) {
-  error('Outside registered trial. Stopping before deployment.')
-}
-def registration = env.CHANGE_TITLE.tokenize(' ')
-String older = registration[3]
-String newer = registration[5]
-if (older == newer) {
-  error('The trial requires two different revisions.')
-}
-def preview = new Environment(env).previewName
-def prefix = new ProjectBranch(env.BRANCH_NAME).deploymentNamespace()
-String resourceName = "${prefix}-opal-maintenance-service-${preview}-deploy"
-boolean olderBuild = false
+def configurePrUserService(String namespace) {
+  env.DEV_ENABLE_OPAL_USER_SERVICE = false
+  env.DEV_OPAL_USER_SERVICE_IMAGE_SUFFIX = 'latest'
+  env.OPAL_USER_SERVICE_API_URL = 'https://opal-user-service.staging.platform.hmcts.net'
+  env.DEV_ENABLE_OPAL_LOGGING_SERVICE = true
+  env.DEV_OPAL_LOGGING_SERVICE_IMAGE_SUFFIX = 'latest'
+  env.DEV_ENABLE_OPAL_SERVICE_BUS = true
 
-if (olderBuild) {
-  timeout(time: 45, unit: 'SECONDS') {
-    parallel(
-      'Hold the preview lock during the revision change': {
-        lock(resource: resourceName) {
-          echo "HOLDER acquired ${resourceName} for the registered pair ${older} -> ${newer}"
-          sleep(time: 25, unit: 'SECONDS')
-          echo "HOLDER releasing ${resourceName}"
-        }
-      },
-      'Reject the older deployment candidate': {
-        sleep(time: 3, unit: 'SECONDS')
-        // A successful immediate acquisition makes the experiment inconclusive.
-        lock(resource: resourceName, skipIfLocked: true) {
-          error('No competing lock holder. Trial inconclusive.')
-        }
-        echo "OLDER confirmed ${resourceName} is occupied. Queuing the older candidate."
-        lock(resource: resourceName) {
-          String observed = currentTrialHead(1)
-          if (observed != newer || observed == older) {
-            error("Could not reject registered older head ${older}; observed ${observed}.")
-          }
-          echo "OLDER rejected ${older} under ${resourceName}. Current head ${observed}. No deployment."
-        }
-      },
-      failFast: true
-    )
-  }
-  // Only the superseded revision can report a successful assertion.
-  currentBuild.description = "Observed contention and rejected the superseded head. No deployment."
-  return
-}
+  def githubApi = new GithubAPI(this)
 
-timeout(time: 20, unit: 'SECONDS') {
-  lock(resource: resourceName) {
-    String observed = currentTrialHead(2)
-    if (observed != newer) { error('Newer build is no longer current. No deployment.') }
-    echo "NEWER confirmed ${observed} under ${resourceName}. No deployment."
+  for (label in githubApi.getLabelsbyPattern(env.BRANCH_NAME, 'enable_opal_')) {
+    if (label ==~ /enable_opal_user_service.*/) {
+      env.DEV_ENABLE_OPAL_USER_SERVICE = true
+      // The labelled User Service enables token-minting test support, so use only cluster DNS.
+      env.OPAL_USER_SERVICE_API_URL =
+        "http://opal-maintenance-service-pr-${env.CHANGE_ID}-user-service.${namespace}.svc.cluster.local"
+
+      if (label ==~ /enable_opal_user_service:pr-.*/) {
+        env.DEV_OPAL_USER_SERVICE_IMAGE_SUFFIX =
+          label.replace('enable_opal_user_service:', '')
+      }
+    }
   }
 }
-currentBuild.description = "Current revision verified under the preview lock. No deployment."
-error('Observation complete. This current revision deliberately stops before deployment.')
+
+def failBuildOnUnstableResults() {
+  if (currentBuild.result == 'UNSTABLE') {
+    currentBuild.result = 'FAILURE'
+  }
+}
+
+def requireReport(String label, String directory) {
+  if (!steps.fileExists("${directory}/index.html")) {
+    throw new RuntimeException("${label} was not generated at ${directory}/index.html")
+  }
+  steps.sh "test -s '${directory}/index.html'"
+}
+
+def publishFunctionalResults(String environmentName) {
+  failBuildOnUnstableResults()
+  steps.archiveArtifacts allowEmptyArchive: true, artifacts: 'functional-output/**/*'
+  requireReport('Functional report', 'functional-output/report')
+
+  publishHTML target: [
+      allowMissing         : false,
+      alwaysLinkToLastBuild: true,
+      keepAll              : true,
+      reportDir            : 'functional-output/report',
+      reportFiles          : 'index.html',
+      reportName           : "Serenity Functional Test Report (${environmentName})"
+  ]
+}
+
+def publishSmokeResults(String environmentName) {
+  failBuildOnUnstableResults()
+  steps.archiveArtifacts allowEmptyArchive: true, artifacts: 'smoke-output/**/*'
+  requireReport('Smoke report', 'smoke-output/report')
+
+  publishHTML target: [
+      allowMissing         : false,
+      alwaysLinkToLastBuild: true,
+      keepAll              : true,
+      reportDir            : 'smoke-output/report',
+      reportFiles          : 'index.html',
+      reportName           : "Serenity Smoke Test Report (${environmentName})"
+  ]
+}
+
+withPipeline(type, product, component) {
+  afterSuccess('build') {
+    // Keep active Gradle downloads outside the workspace while ACR packages it.
+    env.GRADLE_USER_HOME = "${env.WORKSPACE}@tmp/gradle-user-home"
+  }
+
+  if (!env.OPAL_USER_SERVICE_API_URL && !env.CHANGE_ID) {
+    env.OPAL_USER_SERVICE_API_URL = 'https://opal-user-service.staging.platform.hmcts.net'
+  }
+
+  before('akschartsinstall') {
+    onPR {
+      configurePrUserService(product)
+    }
+  }
+
+  afterAlways('test') {
+    steps.junit allowEmptyResults: true, testResults: '**/test-results/integration/*.xml'
+    failBuildOnUnstableResults()
+    steps.archiveArtifacts allowEmptyArchive: true, artifacts: 'integration-output/**/*'
+    requireReport('Integration report', 'integration-output/report')
+
+    publishHTML target: [
+        allowMissing         : false,
+        alwaysLinkToLastBuild: true,
+        keepAll              : true,
+        reportDir            : 'integration-output/report',
+        reportFiles          : 'index.html',
+        reportName           : 'Integration Tests Report'
+    ]
+  }
+
+  afterAlways('functionalTest:dev') {
+    publishFunctionalResults('DEV')
+  }
+
+  afterAlways('smoketest:dev') {
+    publishSmokeResults('DEV')
+  }
+
+  afterAlways('functionalTest:stg') {
+    publishFunctionalResults('Staging')
+  }
+
+  afterAlways('smoketest:stg') {
+    publishSmokeResults('Staging')
+  }
+}
