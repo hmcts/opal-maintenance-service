@@ -145,3 +145,12 @@ Unit/case type and lifecycle offset date fields. Run the focused runtime and adv
 ```bash
 ./gradlew test --tests '*OpenApiSchemaValidatorTest' --tests '*OpenApiRequestBodyAdviceTest'
 ```
+
+## Live Applicant response omission
+
+`ApplicantAccount.yaml` owns the live Applicant GET response. Its resource-owned
+models use `x-omit-absent-fields: true` to generate NON_NULL inclusion, preserving
+withheld banking and inapplicable individual/organisation branches as absent.
+Existing models retain ALWAYS inclusion. Leaf contact and banking definitions
+reuse CommonObjects through resource-owned wrappers; no existing request DTO
+serialization is changed.
