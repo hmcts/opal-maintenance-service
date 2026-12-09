@@ -19,7 +19,7 @@ public class RespondentAccountPartyRequestNormalizer {
             .title(optional(person.getTitle())).forenames(person.getForenames()).surname(person.getSurname())
             .dateOfBirth(person.getDateOfBirth()).nationalInsuranceNumber(optional(person.getNationalInsuranceNumber()))
             .otherPersonalInformation(optional(person.getOtherPersonalInformation()))
-            .restrictPersonalInformation(person.getRestrictPersonalInformation())
+            .restrictPersonalInformation(person.isRestrictPersonalInformation())
             .restrictionReason(optional(person.getRestrictionReason()))
             .aliases(person.getAliases().stream().map(alias -> new RespondentAccountReplacePartyAlias()
                 .aliasId(alias.getAliasId()).sequenceNumber(alias.getSequenceNumber())

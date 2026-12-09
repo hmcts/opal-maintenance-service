@@ -34,7 +34,7 @@ class ProblemDetailContractTest {
             .build();
 
         assertThat(problem.getOperationId()).isEqualTo(operationId);
-        assertThat(problem.getRetriable()).isFalse();
+        assertThat(problem.isRetriable()).isFalse();
 
         JsonMapper mapper = JsonMapper.builder().build();
         String json = mapper.writeValueAsString(problem);

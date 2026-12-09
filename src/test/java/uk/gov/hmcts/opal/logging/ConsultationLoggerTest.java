@@ -5,7 +5,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory;
+import uk.gov.hmcts.opal.event.AccountParticipantCategory;
+import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderResponse;
+import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderPartyDetails;
+import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderIndividualDetails;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyAlias;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyContact;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyDetails;
@@ -15,7 +18,7 @@ import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyThirdParty;
 import org.slf4j.MDC;
 import uk.gov.hmcts.opal.authorisation.MaintenanceUser;
-import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent;
+import uk.gov.hmcts.opal.event.AccountConsultationEvent;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountAtAGlanceResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountHeaderIndividual;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountHeaderResponse;
@@ -27,7 +30,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory.RESPONDENT;
+import static uk.gov.hmcts.opal.event.AccountParticipantCategory.RESPONDENT;
 
 class ConsultationLoggerTest {
 
@@ -41,6 +44,43 @@ class ConsultationLoggerTest {
     @AfterEach
     void clearLoggingContext() {
         MDC.clear();
+    }
+
+    @Test
+    void minorCreditorUsesOnlyTheReturnedIndividualPartyId() {
+        var response = new MinorCreditorAccountHeaderResponse().creditorAccountId("940001")
+            .partyDetails(new MinorCreditorAccountHeaderPartyDetails().partyId("940011").organisation(false)
+                .individualDetails(new MinorCreditorAccountHeaderIndividualDetails()
+                    .forenames("Sarah").surname("Walker")));
+
+        logger.logConsultation(response, USER, NOW);
+
+        assertThat(events).singleElement().isInstanceOfSatisfying(AccountConsultationEvent.class, event ->
+            assertThat(event.participantIdsByCategory()).containsExactlyEntriesOf(
+                Map.of(AccountParticipantCategory.MINOR_CREDITOR, List.of(940011L))));
+    }
+
+    @Test
+    void minorCreditorOrganisationAndAbsentNamesProduceNoEvent() {
+        var party = new MinorCreditorAccountHeaderPartyDetails().partyId("940011").organisation(true)
+            .individualDetails(new MinorCreditorAccountHeaderIndividualDetails().forenames("Sarah"));
+        var response = new MinorCreditorAccountHeaderResponse().partyDetails(party);
+        logger.logConsultation(response, USER, NOW);
+        party.organisation(false).individualDetails(new MinorCreditorAccountHeaderIndividualDetails());
+        logger.logConsultation(response, USER, NOW);
+
+        assertThat(events).isEmpty();
+    }
+
+    @Test
+    void minorCreditorReturnedPersonalDataWithoutPartyIdFailsBeforePublication() {
+        var response = new MinorCreditorAccountHeaderResponse().partyDetails(
+            new MinorCreditorAccountHeaderPartyDetails().organisation(false).individualDetails(
+                new MinorCreditorAccountHeaderIndividualDetails().forenames("Sarah")));
+
+        assertThatThrownBy(() -> logger.logConsultation(response, USER, NOW))
+            .isInstanceOf(IllegalStateException.class);
+        assertThat(events).isEmpty();
     }
 
     @Test
@@ -67,7 +107,7 @@ class ConsultationLoggerTest {
 
         logger.logConsultation(response, USER, NOW);
 
-        assertThat(events).singleElement().isInstanceOfSatisfying(RespondentAccountPersonalDataEvent.class, event -> {
+        assertThat(events).singleElement().isInstanceOfSatisfying(AccountConsultationEvent.class, event -> {
             assertThat(event.participantIdsByCategory()).containsOnlyKeys(RESPONDENT)
                 .containsEntry(RESPONDENT, List.of(900011L));
             assertThat(event.userId()).isEqualTo(123L);
@@ -99,13 +139,13 @@ class ConsultationLoggerTest {
             party.thirdPartyDetails(new RespondentAccountPartyThirdParty().name("Synthetic Contact"));
         }
         var result = logParty(new RespondentAccountPartyResponse().respondentAccountParty(party));
-        assertThat(result).hasSize(count).containsEntry(ParticipantCategory.RESPONDENT, List.of(920011L))
-            .doesNotContainKey(ParticipantCategory.APPLICANT);
+        assertThat(result).hasSize(count).containsEntry(AccountParticipantCategory.RESPONDENT, List.of(920011L))
+            .doesNotContainKey(AccountParticipantCategory.APPLICANT);
         if (employer) {
-            assertThat(result).containsEntry(ParticipantCategory.EMPLOYER, List.of(920301L));
+            assertThat(result).containsEntry(AccountParticipantCategory.EMPLOYER, List.of(920301L));
         }
         if (thirdParty) {
-            assertThat(result).containsEntry(ParticipantCategory.THIRD_PARTY, List.of(920401L));
+            assertThat(result).containsEntry(AccountParticipantCategory.THIRD_PARTY, List.of(920401L));
         }
     }
 
@@ -117,8 +157,8 @@ class ConsultationLoggerTest {
         var response = new RespondentAccountPartyResponse().respondentAccountParty(
             new RespondentAccountPartyDetails().partyId("920011").individualDetails(individual));
         assertThat(logParty(response))
-            .containsOnlyKeys(ParticipantCategory.RESPONDENT)
-            .containsEntry(ParticipantCategory.RESPONDENT, List.of(920011L));
+            .containsOnlyKeys(AccountParticipantCategory.RESPONDENT)
+            .containsEntry(AccountParticipantCategory.RESPONDENT, List.of(920011L));
     }
 
     @Test
@@ -129,7 +169,7 @@ class ConsultationLoggerTest {
             .isEmpty();
         party.contactDetails(new RespondentAccountPartyContact().otherTelephoneNumber("01632 960001"));
         assertThat(logParty(new RespondentAccountPartyResponse().respondentAccountParty(party)))
-            .containsOnlyKeys(ParticipantCategory.RESPONDENT);
+            .containsOnlyKeys(AccountParticipantCategory.RESPONDENT);
     }
 
     @ParameterizedTest
@@ -149,13 +189,13 @@ class ConsultationLoggerTest {
         assertThat(events).isEmpty();
     }
 
-    private Map<ParticipantCategory, List<Long>> logParty(RespondentAccountPartyResponse response) {
+    private Map<AccountParticipantCategory, List<Long>> logParty(RespondentAccountPartyResponse response) {
         logger.logConsultation(920301L, 920401L, response, USER, NOW);
         if (events.isEmpty()) {
             return Map.of();
         }
         assertThat(events).hasSize(1);
-        var event = (RespondentAccountPersonalDataEvent) events.getFirst();
+        var event = (AccountConsultationEvent) events.getFirst();
         assertThat(event.userId()).isEqualTo(USER.userId());
         assertThat(event.ipAddress()).isEqualTo(USER.ipAddress());
         assertThat(event.occurredAt()).isEqualTo(NOW);

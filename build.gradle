@@ -166,6 +166,7 @@ openApiGenerate {
   ]
   configOptions = [
     dateLibrary                         : "java8",
+    booleanGetterPrefix                 : "is",
     interfaceOnly                       : "true",
     useTags                             : "true",
     useSpringBoot4                      : "true",
