@@ -166,8 +166,251 @@ paths:
             application/problem+json:
               schema:
                 $ref: "./common.yaml#/components/schemas/ProblemDetail"
+  /applicant-accounts/{applicantAccountId}/header-summary:
+    get:
+      tags:
+        - "Applicant Account"
+      operationId: "getApplicantAccountHeaderSummary"
+      summary: "Get Applicant account header summary"
+      parameters:
+        -
+          in: "path"
+          name: "applicantAccountId"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 1
+      responses:
+        200:
+          description: "Applicant header and the governing creditor-account version"
+          headers:
+            ETag:
+              description: "Quoted creditor_accounts.version_number shared by Applicant and Minor Creditor routes"
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HeaderSummaryResponse"
+        400:
+          description: "Invalid Applicant account identifier"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        401:
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        403:
+          description: "Search and View Accounts permission required"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        404:
+          description: "Account relationship not found, or Feature Disabled"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        406:
+          description: "Unsupported response representation"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        408:
+          description: "Downstream timeout"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        409:
+          description: "Unavailable account version"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        500:
+          description: "Conflicting stored Applicant associations or unexpected processing failure"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        503:
+          description: "Database unavailable"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
 components:
   schemas:
+    HeaderSummaryResponse:
+      description: >-
+        Name-only Applicant header contract. Account and relationship identifiers
+        remain distinct. Payout fields are absent for non-creditor Applicants.
+      type: "object"
+      additionalProperties: false
+      x-omit-absent-fields: true
+      required:
+        - "applicant_account_id"
+        - "respondent_account_id"
+        - "applicant_account_party_id"
+        - "party_id"
+        - "account_number"
+        - "business_unit_id"
+        - "version"
+        - "party_details"
+        - "account_status_reference"
+        - "is_creditor"
+        - "has_outstanding_case_hearing"
+      properties:
+        applicant_account_id:
+          type: "string"
+          pattern: "^[1-9][0-9]*$"
+        respondent_account_id:
+          type: "string"
+          pattern: "^[1-9][0-9]*$"
+        applicant_account_party_id:
+          type: "string"
+          pattern: "^[1-9][0-9]*$"
+        party_id:
+          type: "string"
+          pattern: "^[1-9][0-9]*$"
+        account_number:
+          type: "string"
+        business_unit_id:
+          type: "integer"
+          format: "int16"
+          minimum: 1
+          maximum: 32767
+        version:
+          description: "Governing creditor_accounts.version_number, also returned as a quoted ETag"
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          maximum: 9223372036854775807
+        party_details:
+          $ref: "#/components/schemas/HeaderPartyDetails"
+        account_status_reference:
+          $ref: "#/components/schemas/HeaderStatusReference"
+        is_creditor:
+          type: "boolean"
+        has_outstanding_case_hearing:
+          type: "boolean"
+          const: false
+        awaiting_payout:
+          description: "All-date sum of transaction_amount where payment_processed IS FALSE; empty sum is zero"
+          type: "number"
+          minimum: 0
+          multipleOf: 0.01
+        payment_hold:
+          description: "Stored creditor_accounts.hold_payout; returned only when is_creditor is true"
+          type: "boolean"
+      allOf:
+        - if:
+            properties:
+              is_creditor:
+                const: true
+            required: ["is_creditor"]
+          then:
+            required: ["awaiting_payout", "payment_hold"]
+        - if:
+            properties:
+              is_creditor:
+                const: false
+            required: ["is_creditor"]
+          then:
+            not:
+              anyOf:
+                - required: ["awaiting_payout"]
+                - required: ["payment_hold"]
+    HeaderPartyDetails:
+      type: "object"
+      additionalProperties: false
+      x-omit-absent-fields: true
+      required: ["organisation"]
+      properties:
+        organisation:
+          type: "boolean"
+        individual_details:
+          $ref: "#/components/schemas/HeaderIndividualDetails"
+        organisation_details:
+          $ref: "#/components/schemas/HeaderOrganisationDetails"
+      allOf:
+        - if:
+            properties:
+              organisation:
+                const: false
+            required: ["organisation"]
+          then:
+            required: ["individual_details"]
+            not:
+              required: ["organisation_details"]
+        - if:
+            properties:
+              organisation:
+                const: true
+            required: ["organisation"]
+          then:
+            required: ["organisation_details"]
+            not:
+              required: ["individual_details"]
+    HeaderIndividualDetails:
+      type: "object"
+      additionalProperties: false
+      x-omit-absent-fields: true
+      required: ["surname"]
+      properties:
+        title:
+          type: "string"
+        forenames:
+          type: "string"
+        surname:
+          type: "string"
+    HeaderOrganisationDetails:
+      type: "object"
+      additionalProperties: false
+      x-omit-absent-fields: true
+      required: ["organisation_name"]
+      properties:
+        organisation_name:
+          type: "string"
+    HeaderStatusReference:
+      type: "object"
+      additionalProperties: false
+      x-omit-absent-fields: true
+      required: ["account_status_code", "account_status_display_name"]
+      properties:
+        account_status_code:
+          type: "string"
+          enum: ["L", "C"]
+        account_status_display_name:
+          type: "string"
+          enum: ["Live", "Completed"]
+      allOf:
+        - if:
+            properties:
+              account_status_code:
+                const: "L"
+            required: ["account_status_code"]
+          then:
+            properties:
+              account_status_display_name:
+                const: "Live"
+        - if:
+            properties:
+              account_status_code:
+                const: "C"
+            required: ["account_status_code"]
+          then:
+            properties:
+              account_status_display_name:
+                const: "Completed"
     GetResponse:
       type: "object"
       additionalProperties: false
