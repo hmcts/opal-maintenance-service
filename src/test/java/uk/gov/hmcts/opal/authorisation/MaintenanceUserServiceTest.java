@@ -30,6 +30,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static uk.gov.hmcts.opal.authorisation.MaintenancePermission.ACCOUNT_MAINTENANCE;
 import static uk.gov.hmcts.opal.authorisation.MaintenancePermission.CHECK_VALIDATE_DRAFT_CASEFILES;
 import static uk.gov.hmcts.opal.authorisation.MaintenancePermission.CREATE_MANAGE_DRAFT_CASEFILES;
 
@@ -65,6 +66,49 @@ class MaintenanceUserServiceTest {
             .isInstanceOf(AccessDeniedException.class)
             .hasMessage("Create and Manage Draft Casefiles or Check and validate draft Casefiles"
                 + " permission is required");
+    }
+
+    @Test
+    void acceptsMaintenanceInRequestedBusinessUnit() {
+        authenticate(state(Map.of(Domain.MAINTENANCE, businessUnitUsers(
+            new BusinessUnitUser("BUU-1", (short) 1, Set.of()),
+            new BusinessUnitUser("BUU-2", (short) 2,
+                Set.of(new Permission(7L, "Account Maintenance")))))), Domain.MAINTENANCE);
+
+        assertThat(userService.requireAuthorisedUser((short) 2, ACCOUNT_MAINTENANCE).businessUnitUserId())
+            .isEqualTo("BUU-2");
+    }
+
+    @Test
+    void rejectsMaintenanceInOtherBusinessUnit() {
+        authenticate(state(Map.of(Domain.MAINTENANCE, businessUnitUsers(
+            new BusinessUnitUser("BUU-1", (short) 1, Set.of()),
+            new BusinessUnitUser("BUU-2", (short) 2,
+                Set.of(new Permission(7L, "Account Maintenance")))))), Domain.MAINTENANCE);
+
+        assertThatThrownBy(() -> userService.requireAuthorisedUser((short) 1, ACCOUNT_MAINTENANCE))
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void rejectsMaintenanceInOtherDomain() {
+        authenticate(state(Map.of(Domain.FINES, businessUnitUsers(
+            new BusinessUnitUser("FINES-1", (short) 1,
+                Set.of(new Permission(7L, "Account Maintenance")))))), Domain.FINES);
+
+        assertThatThrownBy(() -> userService.requireAuthorisedUser((short) 1, ACCOUNT_MAINTENANCE))
+            .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {6L, 11L})
+    void rejectsViewOnlyForMaintenance(long permissionId) {
+        authenticate(state(Map.of(Domain.MAINTENANCE, businessUnitUsers(
+            new BusinessUnitUser("BUU-1", (short) 1,
+                Set.of(new Permission(permissionId, "Synthetic view permission")))))), Domain.MAINTENANCE);
+
+        assertThatThrownBy(() -> userService.requireAuthorisedUser((short) 1, ACCOUNT_MAINTENANCE))
+            .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test

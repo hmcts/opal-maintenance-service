@@ -9,6 +9,9 @@ import uk.gov.hmcts.opal.service.ApplicantAccountService;
 import uk.gov.hmcts.opal.service.ApplicantAccountHeaderService;
 import uk.gov.hmcts.opal.generated.model.ApplicantAccountHeaderSummaryResponse;
 import uk.gov.hmcts.opal.service.ApplicantAccountAtAGlanceService;
+import uk.gov.hmcts.opal.service.ApplicantAccountUpdateService;
+import uk.gov.hmcts.opal.generated.model.ApplicantAccountUpdateRequest;
+import uk.gov.hmcts.opal.validator.OpenApiRequest;
 import uk.gov.hmcts.opal.generated.model.ApplicantAccountAtAGlanceResponse;
 
 @RestController
@@ -18,6 +21,16 @@ public class ApplicantAccountApiController implements ApplicantAccountApi {
     private final ApplicantAccountService service;
     private final ApplicantAccountAtAGlanceService summaryService;
     private final ApplicantAccountHeaderService headerService;
+    private final ApplicantAccountUpdateService updateService;
+
+    @Override
+    @OpenApiRequest("ApplicantAccountUpdateRequest")
+    public ResponseEntity<ApplicantAccountGetResponse> updateApplicantAccount(
+        String applicantAccountId, String ifMatch, ApplicantAccountUpdateRequest request
+    ) {
+        var result = updateService.updateApplicantAccount(applicantAccountId, ifMatch, request);
+        return ResponseEntity.ok().eTag(Long.toString(result.version())).body(result.response());
+    }
 
     @Override
     public ResponseEntity<ApplicantAccountGetResponse> getApplicantAccount(Long applicantAccountId) {

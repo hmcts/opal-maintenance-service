@@ -5,6 +5,107 @@ info:
   description: "Live Applicant details"
 paths:
   /applicant-accounts/{applicantAccountId}:
+    patch:
+      tags: ["Applicant Account"]
+      operationId: "updateApplicantAccount"
+      summary: "Update the Applicant edit form"
+      description: "Persistence, audit and unresolved edit policy are adapter boundaries; missing adapters return 503."
+      parameters:
+        - in: path
+          name: applicantAccountId
+          required: true
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]*$'
+        - in: header
+          name: If-Match
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRequest'
+      responses:
+        '200':
+          description: "Saved Applicant and governing creditor-account version"
+          headers:
+            ETag:
+              description: "Quoted governing creditor-account version"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetResponse'
+        '400':
+          description: "Invalid edit form, identifier or version"
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '401':
+          description: "Unauthenticated"
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '403':
+          description: "Amendment is not authorised"
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '404':
+          description: "Applicant not found or Feature Disabled"
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '406':
+          description: "Unsupported response representation"
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '408':
+          description: "Downstream timeout"
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '409':
+          description: "Stale or unavailable governing version"
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '413':
+          description: "Request body too large"
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '415':
+          description: "Unsupported request media type"
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '500':
+          description: "Invalid stored association or unexpected failure"
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '503':
+          description: "Database or amendment adapter unavailable"
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
     get:
       tags:
         - "Applicant Account"
@@ -249,6 +350,222 @@ paths:
                 $ref: "./common.yaml#/components/schemas/ProblemDetail"
 components:
   schemas:
+    UpdateRequest:
+      "type": "object"
+      "additionalProperties": false
+      "x-omit-absent-fields": true
+      "required":
+        - "applicantDetails"
+      "properties":
+        "applicantDetails":
+          "$ref": "#/components/schemas/UpdateDetails"
+    UpdateDetails:
+      "type": "object"
+      "additionalProperties": false
+      "x-omit-absent-fields": true
+      "required":
+        - "party_details"
+        - "address"
+      "properties":
+        "party_details":
+          "$ref": "#/components/schemas/UpdatePartyDetails"
+        "address":
+          "$ref": "#/components/schemas/Address"
+        "contact_details":
+          "$ref": "#/components/schemas/ContactDetails"
+        "aliases":
+          "type": "array"
+          "maxItems": 5
+          "items":
+            "$ref": "#/components/schemas/UpdateAlias"
+        "third_party_details":
+          "$ref": "#/components/schemas/UpdateThirdPartyDetails"
+        "bank_account_type":
+          "type": "string"
+          "enum":
+            - "UK Bank"
+            - "Non-UK Bank"
+            - "None or not applicable"
+        "uk_bank_details":
+          "$ref": "#/components/schemas/UkBankDetails"
+        "non_uk_bank_details":
+          "$ref": "#/components/schemas/NonUkBankDetails"
+      "description": "Editable form shape. Optional omission/removal and bank-write entitlement require the configured edit policy; the default policy is unavailable."
+      "allOf":
+        -
+          "if":
+            "properties":
+              "bank_account_type":
+                "const": "UK Bank"
+            "required":
+              - "bank_account_type"
+          "then":
+            "required":
+              - "uk_bank_details"
+            "not":
+              "required":
+                - "non_uk_bank_details"
+        -
+          "if":
+            "properties":
+              "bank_account_type":
+                "const": "Non-UK Bank"
+            "required":
+              - "bank_account_type"
+          "then":
+            "required":
+              - "non_uk_bank_details"
+            "not":
+              "required":
+                - "uk_bank_details"
+        -
+          "if":
+            "properties":
+              "bank_account_type":
+                "const": "None or not applicable"
+            "required":
+              - "bank_account_type"
+          "then":
+            "not":
+              "anyOf":
+                -
+                  "required":
+                    - "uk_bank_details"
+                -
+                  "required":
+                    - "non_uk_bank_details"
+        -
+          "if":
+            "not":
+              "required":
+                - "bank_account_type"
+          "then":
+            "not":
+              "anyOf":
+                -
+                  "required":
+                    - "uk_bank_details"
+                -
+                  "required":
+                    - "non_uk_bank_details"
+    UpdatePartyDetails:
+      "type": "object"
+      "additionalProperties": false
+      "x-omit-absent-fields": true
+      "required":
+        - "organisation"
+      "properties":
+        "organisation":
+          "type": "boolean"
+        "individual_details":
+          "$ref": "#/components/schemas/UpdateIndividualDetails"
+        "organisation_details":
+          "$ref": "#/components/schemas/OrganisationDetails"
+      "allOf":
+        -
+          "if":
+            "properties":
+              "organisation":
+                "const": false
+            "required":
+              - "organisation"
+          "then":
+            "required":
+              - "individual_details"
+            "not":
+              "required":
+                - "organisation_details"
+        -
+          "if":
+            "properties":
+              "organisation":
+                "const": true
+            "required":
+              - "organisation"
+          "then":
+            "required":
+              - "organisation_details"
+            "not":
+              "required":
+                - "individual_details"
+    UpdateIndividualDetails:
+      "type": "object"
+      "additionalProperties": false
+      "x-omit-absent-fields": true
+      "required":
+        - "surname"
+        - "restrict_personal_information"
+      "properties":
+        "title":
+          "type": "string"
+        "forenames":
+          "type": "string"
+        "surname":
+          "type": "string"
+        "restriction_reason":
+          "type": "string"
+        "date_of_birth":
+          "type": "string"
+          "format": "date"
+        "restrict_personal_information":
+          "type": "boolean"
+    UpdateAlias:
+      "type": "object"
+      "additionalProperties": false
+      "x-omit-absent-fields": true
+      "required":
+        - "sequence_number"
+      "properties":
+        "alias_id":
+          "type": "string"
+          "pattern": "^[1-9][0-9]*$"
+        "sequence_number":
+          "type": "integer"
+          "format": "int32"
+          "minimum": 1
+          "maximum": 5
+        "forenames":
+          "type": "string"
+        "surname":
+          "type": "string"
+        "organisation_name":
+          "type": "string"
+      "oneOf":
+        -
+          "required":
+            - "forenames"
+            - "surname"
+          "not":
+            "required":
+              - "organisation_name"
+        -
+          "required":
+            - "organisation_name"
+          "not":
+            "anyOf":
+              -
+                "required":
+                  - "forenames"
+              -
+                "required":
+                  - "surname"
+    UpdateThirdPartyDetails:
+      "type": "object"
+      "additionalProperties": false
+      "x-omit-absent-fields": true
+      "required":
+        - "name"
+        - "relationship"
+        - "address"
+      "properties":
+        "name":
+          "type": "string"
+        "relationship":
+          "type": "string"
+        "reference":
+          "type": "string"
+        "address":
+          "$ref": "#/components/schemas/Address"
     HeaderSummaryResponse:
       description: >-
         Name-only Applicant header contract. Account and relationship identifiers

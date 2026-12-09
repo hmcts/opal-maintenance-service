@@ -1205,6 +1205,11 @@ them here.
 
 ## Baseline and focused commands
 
+Applicant PATCH tests exercise the real controller, security, service, mapping
+and transaction flow with mocked database and pending-policy adapters. See
+[Applicant account update](APPLICANT_ACCOUNT_UPDATE.md) for focused commands,
+adapter responsibilities and the limits of mocked persistence evidence.
+
 `./gradlew build` is the baseline validation for source, build, and runtime
 configuration changes. In this repository, `check` depends on `dbUnitTest`
 and `integration` as peer suites. Fixed-profile/runtime, selection and
