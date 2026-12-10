@@ -1,0 +1,49 @@
+name: Flyway migration numbering
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: proposal
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Load the published checker
+        uses: actions/checkout@v7
+        with:
+          path: published
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: bin/ci
+          persist-credentials: false
+      - name: Compare migrations with the current PR target
+        working-directory: proposal
+        env:
+          TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
+        run: |
+          git check-ref-format "refs/heads/$TARGET_BRANCH"
+          target="refs/remotes/origin/$TARGET_BRANCH"
+          if [[ -f ../published/bin/ci/flyway-dupe-checker.py ]]; then
+            bash ../published/bin/ci/flyway-dupe-checker.sh --mode=check-only --base-ref "$target"
+          else
+            # On the installation PR the default branch still has the old checker.
+            # Only a PR with zero migration edits can pass this bootstrap check.
+            if ! git diff --quiet "$target...HEAD" -- src/main/resources/db/migration; then
+              echo "Cannot certify migration changes until the checker is available on the default branch."
+              exit 1
+            fi
+          fi
+      - name: Exercise the proposed checker and its tests
+        working-directory: proposal
+        run: |
+          bash bin/ci/test-flyway-dupe-checker.sh
+          if [[ -f bin/ci/test-flyway-publisher.py ]]; then
+            python3 -I bin/ci/test-flyway-publisher.py
+          fi
