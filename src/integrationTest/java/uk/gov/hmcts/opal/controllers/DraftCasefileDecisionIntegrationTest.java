@@ -1,5 +1,10 @@
 package uk.gov.hmcts.opal.controllers;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -7,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -330,18 +336,40 @@ class DraftCasefileDecisionIntegrationTest extends BaseIntegrationTest {
     @Test
     @JiraStory("PO-10631")
     @JiraEpic("PO-10817")
-    void failedSendRollsBackAndReturnsSafe503(CapturedOutput output) throws Exception {
+    void failedSendRollsBackAndReturnsSafe503() throws Exception {
         long id = draft("SUBMITTED");
-        Map<String, Object> before = row(id);
+        final Map<String, Object> before = row(id);
         doThrow(new UncategorizedJmsException(PRIVATE)).when(publisher)
             .publish(argThat(message -> message.draftCasefileId().equals(id)));
-        int start = output.getAll().length();
-        String response = mockMvc.perform(request(id, body("PUBLISHING_PENDING")))
-            .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.operation_id").isNotEmpty())
-            .andReturn().getResponse().getContentAsString();
-        assertThat(response).contains("messaging-unavailable").doesNotContain(PRIVATE);
-        assertThat(output.getAll().substring(start))
-            .contains(JSON.readTree(response).path("operation_id").asString()).doesNotContain(PRIVATE);
+        Logger root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        root.addAppender(appender);
+        try {
+            String response = mockMvc.perform(request(id, body("PUBLISHING_PENDING")))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.operation_id").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+            assertThat(response).contains("messaging-unavailable").doesNotContain(PRIVATE);
+            String operationId = JSON.readTree(response).path("operation_id").asString();
+            List<ILoggingEvent> events;
+            synchronized (appender) {
+                events = List.copyOf(appender.list);
+            }
+            assertThat(events).anySatisfy(entry -> {
+                assertThat(entry.getLevel()).isEqualTo(Level.ERROR);
+                assertThat(entry.getFormattedMessage()).contains(operationId);
+                assertThat(entry.getThrowableProxy()).isNull();
+            });
+            assertThat(events).allSatisfy(entry -> {
+                assertThat(entry.getFormattedMessage()).doesNotContain(PRIVATE);
+                if (entry.getThrowableProxy() != null) {
+                    assertThat(ThrowableProxyUtil.asString(entry.getThrowableProxy())).doesNotContain(PRIVATE);
+                }
+            });
+        } finally {
+            root.detachAppender(appender);
+            appender.stop();
+        }
         assertThat(row(id)).isEqualTo(before);
         verifyNoInteractions(logging);
     }
