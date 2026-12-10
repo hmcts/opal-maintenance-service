@@ -82,12 +82,10 @@ it adds serialization of the small response before the normal HTTP serialization
 
 ## Release and access
 
-`RespondentAccountReadExceptionHandler` restores the documented 406 response for
-unsupported response formats on the At-a-Glance GET/HEAD route after the
-common-library upgrade changed it to 400. It explicitly lists supported read
-paths because negotiation can fail before controller selection. Unlisted paths and
-methods delegate to the shared handler. Problem Details retain fixed safe
-messages and the shared factory's correlation fields.
+The shared exception handler in `opal-common-lib` 0.3.42 returns the documented
+406 response for unsupported response formats. No local Respondent exception
+advice is needed. Problem Details retain fixed safe messages and the shared
+factory's correlation fields.
 
 The existing `@FeatureToggle` mechanism checks `release-1c-rm-account-details`
 once at the HTTP operation boundary, before entering the read service. Its

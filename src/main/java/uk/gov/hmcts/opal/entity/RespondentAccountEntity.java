@@ -25,6 +25,12 @@ public class RespondentAccountEntity {
     @Column(name = "business_unit_id", nullable = false)
     private Short businessUnitId;
 
+    @Column(name = "debtor_detail_id")
+    private Long debtorDetailId;
+
+    @Column(name = "third_party_contact_id")
+    private Long thirdPartyContactId;
+
     @Version
     @Column(name = "version_number", nullable = false)
     private Long versionNumber;
