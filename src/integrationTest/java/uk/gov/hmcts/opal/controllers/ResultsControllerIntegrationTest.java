@@ -168,7 +168,7 @@ class ResultsControllerIntegrationTest extends BaseIntegrationTest {
     void rejectsUnsupportedResponseMediaType() throws Exception {
         mockMvc.perform(get("/results").accept(MediaType.APPLICATION_XML)
                 .with(user("test-user")))
-            .andExpect(status().isBadRequest())
+            .andExpect(status().isNotAcceptable())
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.type").value("https://hmcts.gov.uk/problems/not-acceptable"));
         verifyNoInteractions(repository);
