@@ -26,7 +26,7 @@ public class RespondentAccountPartyChangeDetector {
             stored.getRestrictionReason(), stored.getPrimaryEmailAddress(), stored.getSecondaryEmailAddress(),
             stored.getMainTelephoneNumber(), stored.getOtherTelephoneNumber()).equals(fields(individual.getTitle(),
             individual.getForenames(), individual.getSurname(), individual.getDateOfBirth(),
-            individual.getNationalInsuranceNumber(), individual.getRestrictPersonalInformation(),
+            individual.getNationalInsuranceNumber(), individual.isRestrictPersonalInformation(),
             individual.getRestrictionReason(), contact == null ? null : value(contact.getPrimaryEmailAddress()),
             contact == null ? null : value(contact.getSecondaryEmailAddress()),
             contact == null ? null : value(contact.getMainTelephoneNumber()),

@@ -9,7 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import uk.gov.hmcts.opal.event.RespondentAccountAlterationEvent;
-import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory;
+import uk.gov.hmcts.opal.event.AccountParticipantCategory;
 import uk.gov.hmcts.opal.logging.integration.dto.PersonalDataProcessingCategory;
 import uk.gov.hmcts.opal.logging.integration.dto.PersonalDataProcessingLogDetails;
 import uk.gov.hmcts.opal.logging.integration.service.LoggingService;
@@ -37,10 +37,10 @@ class RespondentAccountAlterationLoggingListenerTest {
     @Test
     void logsAlterationWithDistinctTypedIdsAndCopiesItsInput() {
         var ids = new ArrayList<>(List.of(930011L, 930011L));
-        var groups = new EnumMap<ParticipantCategory, List<Long>>(ParticipantCategory.class);
-        groups.put(ParticipantCategory.RESPONDENT, ids);
-        groups.put(ParticipantCategory.EMPLOYER, List.of(930301L));
-        groups.put(ParticipantCategory.THIRD_PARTY, List.of(930401L));
+        var groups = new EnumMap<AccountParticipantCategory, List<Long>>(AccountParticipantCategory.class);
+        groups.put(AccountParticipantCategory.RESPONDENT, ids);
+        groups.put(AccountParticipantCategory.EMPLOYER, List.of(930301L));
+        groups.put(AccountParticipantCategory.THIRD_PARTY, List.of(930401L));
         final var event = event(groups);
         ids.clear();
         groups.clear();
@@ -80,8 +80,9 @@ class RespondentAccountAlterationLoggingListenerTest {
         appender.start();
         logger.addAppender(appender);
         try {
-            assertThatCode(() -> listener.onAlteration(event(Map.of(ParticipantCategory.RESPONDENT, List.of(930011L),
-                ParticipantCategory.EMPLOYER, List.of(930301L))))).doesNotThrowAnyException();
+            assertThatCode(() -> listener.onAlteration(event(Map.of(
+                AccountParticipantCategory.RESPONDENT, List.of(930011L),
+                AccountParticipantCategory.EMPLOYER, List.of(930301L))))).doesNotThrowAnyException();
             verify(logging, times(2)).personalDataAccessLogAsync(any());
             assertThat(appender.list).hasSize(2).allSatisfy(entry -> {
                 assertThat(entry.getFormattedMessage()).contains("operation_id=test-operation")
@@ -96,13 +97,13 @@ class RespondentAccountAlterationLoggingListenerTest {
 
     @Test
     void rejectsApplicantAndInvalidIdentifiersBeforeCommit() {
-        assertThatThrownBy(() -> event(Map.of(ParticipantCategory.APPLICANT, List.of(930011L))))
+        assertThatThrownBy(() -> event(Map.of(AccountParticipantCategory.APPLICANT, List.of(930011L))))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> event(Map.of(ParticipantCategory.RESPONDENT, List.of(0L))))
+        assertThatThrownBy(() -> event(Map.of(AccountParticipantCategory.RESPONDENT, List.of(0L))))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
-    private static RespondentAccountAlterationEvent event(Map<ParticipantCategory, List<Long>> groups) {
+    private static RespondentAccountAlterationEvent event(Map<AccountParticipantCategory, List<Long>> groups) {
         return new RespondentAccountAlterationEvent(123L, "192.0.2.1",
             Instant.parse("2026-11-30T12:00:00Z"), "test-operation", groups,
             RespondentAccountAlterationEvent.Operation.AMEND_RESPONDENT_DETAILS);
@@ -112,7 +113,7 @@ class RespondentAccountAlterationLoggingListenerTest {
     void caseInformationHasOneRespondentOperationAndRejectsUnchangedLinkedOwners() {
         var event = new RespondentAccountAlterationEvent(123L, "192.0.2.1",
             Instant.parse("2026-12-03T12:00:00Z"), "test-case-operation",
-            Map.of(ParticipantCategory.RESPONDENT, List.of(930011L, 930011L)),
+            Map.of(AccountParticipantCategory.RESPONDENT, List.of(930011L, 930011L)),
             RespondentAccountAlterationEvent.Operation.AMEND_CASE_INFORMATION);
         when(logging.personalDataAccessLogAsync(any())).thenReturn(true);
         listener.onAlteration(event);
@@ -121,7 +122,7 @@ class RespondentAccountAlterationLoggingListenerTest {
         assertThat(capture.getValue().getBusinessIdentifier()).isEqualTo("Amend Case Information - Respondent");
         assertThat(capture.getValue().getIndividuals()).hasSize(1);
         assertThatThrownBy(() -> new RespondentAccountAlterationEvent(123L, "192.0.2.1", Instant.now(),
-            "test-case-operation", Map.of(ParticipantCategory.EMPLOYER, List.of(930301L)),
+            "test-case-operation", Map.of(AccountParticipantCategory.EMPLOYER, List.of(930301L)),
             RespondentAccountAlterationEvent.Operation.AMEND_CASE_INFORMATION))
             .isInstanceOf(IllegalArgumentException.class);
     }
