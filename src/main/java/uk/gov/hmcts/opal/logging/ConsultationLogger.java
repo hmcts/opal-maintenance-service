@@ -13,6 +13,10 @@ import uk.gov.hmcts.opal.generated.model.RespondentAccountApplicantSummary;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountAtAGlanceResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountHeaderIndividual;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountHeaderResponse;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyResponse;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyAddress;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyContact;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyIndividual;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountSummaryAddress;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountSummaryContact;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountSummaryIndividual;
@@ -29,8 +33,8 @@ import static uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.Partici
 import static uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory.RESPONDENT;
 
 /**
- * Selects the Respondent and Applicant whose personal data is returned and publishes their internal audit event. The
- * listener sends the Consultation log after commit; the event contains Party IDs and actor metadata only.
+ * Selects participants whose personal data is returned and publishes their internal audit event. The
+ * listener sends the Consultation log after commit; the event contains source record IDs and actor metadata only.
  */
 @Component
 @RequiredArgsConstructor
@@ -56,18 +60,32 @@ public class ConsultationLogger {
         publishConsultation(resolve(response), user, occurredAt);
     }
 
-    private void publishConsultation(
-        Map<ParticipantCategory, List<Long>> partyIdsByCategory,
+    /**
+     * Party returns its Party ID. Employment and third-party details omit their source record keys,
+     * so those keys are supplied separately for the corresponding Consultation entries.
+     */
+    public void logConsultation(
+        Long debtorDetailId,
+        Long thirdPartyContactId,
+        RespondentAccountPartyResponse response,
         MaintenanceUser user,
         Instant occurredAt
     ) {
-        if (!partyIdsByCategory.isEmpty()) {
+        publishConsultation(resolve(debtorDetailId, thirdPartyContactId, response), user, occurredAt);
+    }
+
+    private void publishConsultation(
+        Map<ParticipantCategory, List<Long>> participantIdsByCategory,
+        MaintenanceUser user,
+        Instant occurredAt
+    ) {
+        if (!participantIdsByCategory.isEmpty()) {
             publisher.publishEvent(new RespondentAccountPersonalDataEvent(
                 user.userId(),
                 requestIp(user),
                 occurredAt,
                 LogUtil.getOrCreateOpalOperationId(),
-                partyIdsByCategory));
+                participantIdsByCategory));
         }
     }
 
@@ -106,6 +124,42 @@ public class ConsultationLogger {
         return Map.of();
     }
 
+    private Map<ParticipantCategory, List<Long>> resolve(
+        Long debtorDetailId, Long thirdPartyContactId, RespondentAccountPartyResponse response
+    ) {
+        Map<ParticipantCategory, List<Long>> participants = new EnumMap<>(ParticipantCategory.class);
+        var returned = response.getRespondentAccountParty();
+        if (returned == null) {
+            return participants;
+        }
+        if (personalDetailsPresent(returned.getIndividualDetails())
+            || addressDetailsPresent(returned.getAddressDetails())
+            || contactDetailsPresent(returned.getContactDetails())) {
+            participants.put(ParticipantCategory.RESPONDENT, List.of(requirePartyId(returned.getPartyId())));
+        }
+        var thirdParty = returned.getThirdPartyDetails();
+        if (thirdParty != null && (any(thirdParty.getName(), thirdParty.getRelationship(), thirdParty.getReference())
+            || addressDetailsPresent(thirdParty.getAddress()))) {
+            participants.put(ParticipantCategory.THIRD_PARTY,
+                List.of(requireParticipantId(thirdPartyContactId)));
+        }
+        var employer = returned.getEmploymentDetails();
+        if (employer != null && (any(employer.getEmployerName(), employer.getEmployeeReference(),
+            employer.getEmployerEmailAddress(), employer.getEmployerTelephoneNumber())
+            || addressDetailsPresent(employer.getEmployerAddress()))) {
+            participants.put(ParticipantCategory.EMPLOYER,
+                List.of(requireParticipantId(debtorDetailId)));
+        }
+        return participants;
+    }
+
+    private static Long requireParticipantId(Long id) {
+        if (id == null) {
+            throw new IllegalStateException("Returned personal data has no participant identifier");
+        }
+        return id;
+    }
+
     private static boolean containsApplicantPersonalDetails(RespondentAccountApplicantSummary applicant) {
         if (applicant != null && applicantPersonalDetailsPresent(applicant.getPartyDetails())) {
             return true;
@@ -141,7 +195,7 @@ public class ConsultationLogger {
     }
 
     private static Long requirePartyId(String id) {
-        // Header exposes decimal strings; retain the event's Long IDs and the existing missing-ID safeguard.
+        // Header and Party expose decimal strings; retain the event's Long IDs and the existing missing-ID safeguard.
         return requirePartyId(id == null ? null : Long.valueOf(id));
     }
 
@@ -169,6 +223,14 @@ public class ConsultationLogger {
                 value.getRestrictPersonalInformation());
     }
 
+    private static boolean personalDetailsPresent(RespondentAccountPartyIndividual value) {
+        return value != null && (any(value.getTitle(), value.getForenames(), value.getSurname(), value.getDateOfBirth(),
+            value.getAge(), value.getNationalInsuranceNumber(), value.getOtherPersonalInformation(),
+            value.getRestrictPersonalInformation(), value.getRestrictionReason())
+            || value.getAliases() != null && value.getAliases().stream()
+                .anyMatch(alias -> any(alias.getForenames(), alias.getSurname())));
+    }
+
     private static boolean addressDetailsPresent(RespondentAccountSummaryAddress value) {
         return value != null
             && any(
@@ -182,8 +244,19 @@ public class ConsultationLogger {
                 value.getCountryName());
     }
 
+    private static boolean addressDetailsPresent(RespondentAccountPartyAddress value) {
+        return value != null && any(value.getAddressLine1(), value.getAddressLine2(), value.getAddressLine3(),
+            value.getAddressLine4(), value.getAddressLine5(), value.getPostcode(),
+            value.getCountryId(), value.getCountryName());
+    }
+
     private static boolean contactDetailsPresent(RespondentAccountSummaryContact value) {
         return value != null && value.getPrimaryEmailAddress() != null;
+    }
+
+    private static boolean contactDetailsPresent(RespondentAccountPartyContact value) {
+        return value != null && any(value.getPrimaryEmailAddress(), value.getSecondaryEmailAddress(),
+            value.getMainTelephoneNumber(), value.getOtherTelephoneNumber());
     }
 
     private static boolean any(Object... values) {
