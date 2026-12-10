@@ -45,9 +45,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReferenceDataResponse'
         '400':
-          description: >-
-            Invalid parameter type or constraint, missing required parameter,
-            or unsupported response media type
+          description: Invalid parameter type or constraint, or a required parameter is missing
           content:
             application/problem+json:
               schema:
@@ -64,6 +62,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '406':
+          $ref: './common.yaml#/components/responses/NotAcceptable'
         '500':
           description: Internal server error
           content:
