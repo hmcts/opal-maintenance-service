@@ -6,6 +6,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.stereotype.Repository;
+import uk.gov.hmcts.opal.exception.RespondentAccountAuditException;
 
 @Repository
 @RequiredArgsConstructor
@@ -22,7 +23,7 @@ public class RespondentAccountAuditRepository {
         } catch (DataAccessResourceFailureException exception) {
             throw new DataAccessResourceFailureException("Respondent account audit initialisation unavailable");
         } catch (DataAccessException exception) {
-            throw new IllegalStateException("Respondent account audit initialisation failed");
+            throw new RespondentAccountAuditException("Respondent account audit initialisation failed");
         }
     }
 
@@ -37,7 +38,7 @@ public class RespondentAccountAuditRepository {
         } catch (DataAccessResourceFailureException exception) {
             throw new DataAccessResourceFailureException("Respondent account audit finalisation unavailable");
         } catch (DataAccessException exception) {
-            throw new IllegalStateException("Respondent account audit finalisation failed");
+            throw new RespondentAccountAuditException("Respondent account audit finalisation failed");
         }
     }
 }

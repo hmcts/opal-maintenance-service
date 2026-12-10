@@ -6,4 +6,6 @@ public interface RespondentAccountWriteOperations {
     int updateAssociatedDetails(Long accountId, Long debtorDetailId, Long thirdPartyContactId);
 
     long advanceVersion(RespondentAccountEntity lockedAccount, long expectedVersion);
+
+    long advanceVersionIfCurrent(Long accountId, long expectedVersion);
 }

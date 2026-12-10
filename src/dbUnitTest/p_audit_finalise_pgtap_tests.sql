@@ -8,6 +8,7 @@
  * Date        Author    Ticket    Nature of Change
  * ----------  --------  --------  ----------------------------------------
  * 30/11/2026  tonymort  PO-11786  Initial provisional audit provider test coverage.
+ * 03/12/2026  tonymort  PO-11801  Cover case-information business items and removals.
  */
 
 \set ON_ERROR_STOP 1
@@ -67,7 +68,7 @@ VALUES (930101, 930001, 930011, 'Respondent'), (930102, 930002, 930012, 'Respond
 INSERT INTO public.aliases (alias_id, party_id, sequence_number, forenames, surname)
 VALUES (930501, 930011, 1, 'Daniel James', 'Taylor');
 
-SELECT plan(29);
+SELECT plan(37);
 
 -- -----------------------------------------------------------------------------
 -- Scenario: Several saved business items create independent, immutable amendments.
@@ -189,8 +190,61 @@ CALL public.p_audit_finalise(930001, 'respondent_accounts', 31003::smallint, 'ca
 SELECT results_eq($$SELECT old_value,new_value FROM public.amendments WHERE field_code=8$$,
     $$VALUES (' Apartment 3 '::text,'Apartment 3'::text)$$, 'populated spacing changes remain observable');
 ROLLBACK TO SAVEPOINT before_whitespace;
+
+-- -----------------------------------------------------------------------------
+-- Scenario: Case-information groups create the five independently formatted items.
+-- Setup: Change case type, full-length comment, both references and Authority choice.
+-- Expected: Codes 54-58, complete comment/name history and no Party timestamp effect.
+-- -----------------------------------------------------------------------------
+SAVEPOINT case_information;
+INSERT INTO public.major_creditors
+    (major_creditor_id,business_unit_id,major_creditor_code,name,address_line_1,active,central_authority)
+VALUES (931201,31003,'A801','Paris Central Authority','14 Rue des Tilleuls',true,true);
+CALL public.p_audit_initialise(930001, 'respondent_accounts');
+UPDATE public.respondent_accounts SET casefile_type='REMO Out', account_comment=repeat('C',1000),
+    remo_reference='FR/2026/00482', ca_reference='CA/2026/01842' WHERE respondent_account_id=930001;
+INSERT INTO public.respondent_account_parties
+    (respondent_account_party_id,respondent_account_id,associated_account_id,association_type)
+VALUES (931101,930001,931201,'Central Authority');
+CALL public.p_audit_finalise(930001, 'respondent_accounts', 31003::smallint, 'caseworker-801', 'ACCOUNT_DETAILS');
+SELECT results_eq($$SELECT field_code::integer FROM public.amendments WHERE field_code>=54 ORDER BY field_code$$,
+    $$VALUES (54),(55),(56),(57),(58)$$, 'each case-information business item is independently recorded');
+SELECT is((SELECT new_value FROM public.amendments WHERE field_code=55),repeat('C',1000),
+    'full comment is retained without truncation');
+SELECT results_eq($$SELECT old_value,new_value FROM public.amendments WHERE field_code=58$$,
+    $$VALUES (NULL::text,'Paris Central Authority'::text)$$, 'selection compares identity and records current name');
+SELECT ok((SELECT bool_and(amended_by='caseworker-801' AND business_unit_id=31003
+    AND function_code='ACCOUNT_DETAILS' AND associated_record_id='930001')
+    FROM public.amendments WHERE field_code>=54), 'case-information metadata uses authenticated actor and stored ownership');
+SELECT is((SELECT last_changed_date FROM public.parties WHERE party_id=930011),
+    TIMESTAMP '2026-11-01 09:00:00', 'case information does not change the Party timestamp');
+
+-- -----------------------------------------------------------------------------
+-- Scenario: Deliberate clearing removes values without deleting the Authority master.
+-- Setup: Capture the saved group, remove the relationship and optional text values.
+-- Expected: Four independent removals, full old comment and an intact master row.
+-- -----------------------------------------------------------------------------
+DELETE FROM public.amendments WHERE field_code>=54;
+CALL public.p_audit_initialise(930001, 'respondent_accounts');
+UPDATE public.respondent_accounts SET account_comment=NULL,remo_reference=NULL,ca_reference=NULL
+    WHERE respondent_account_id=930001;
+DELETE FROM public.respondent_account_parties WHERE respondent_account_party_id=931101;
+CALL public.p_audit_finalise(930001, 'respondent_accounts', 31003::smallint, 'caseworker-801', 'ACCOUNT_DETAILS');
+SELECT results_eq($$SELECT field_code::integer FROM public.amendments WHERE field_code>=54 ORDER BY field_code$$,
+    $$VALUES (55),(56),(57),(58)$$, 'clearing optional items creates separate removals');
+SELECT ok((SELECT bool_and(new_value IS NULL) FROM public.amendments WHERE field_code>=54)
+    AND (SELECT old_value=repeat('C',1000) FROM public.amendments WHERE field_code=55)
+    AND EXISTS(SELECT 1 FROM public.major_creditors WHERE major_creditor_id=931201),
+    'clearing keeps full old text and does not delete master data');
+CALL public.p_audit_initialise(930001, 'respondent_accounts');
+UPDATE public.respondent_accounts SET account_comment='',remo_reference='',ca_reference=''
+    WHERE respondent_account_id=930001;
+CALL public.p_audit_finalise(930001, 'respondent_accounts', 31003::smallint, 'caseworker-801', 'ACCOUNT_DETAILS');
+SELECT is((SELECT count(*)::integer FROM public.amendments WHERE field_code>=54),4,
+    'equivalent NULL and legacy empty optional text produce no further history');
+ROLLBACK TO SAVEPOINT case_information;
 \else
-SELECT * FROM skip('provider absent before implementation', 28);
+SELECT * FROM skip('provider absent before implementation', 36);
 \endif
 SELECT * FROM finish();
 ROLLBACK;

@@ -4,6 +4,7 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.ElementKind;
 import jakarta.validation.Path;
+import org.hibernate.exception.JDBCConnectionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.aop.support.AopUtils;
@@ -18,6 +19,7 @@ import org.springframework.jms.JmsException;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -25,6 +27,10 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import uk.gov.hmcts.common.exceptions.standard.UnauthorizedException;
 import uk.gov.hmcts.opal.common.controllers.advice.OpalProblemDetailFactory;
 import uk.gov.hmcts.opal.exception.ResourceConflictException;
+import uk.gov.hmcts.opal.exception.RespondentAccountAuditException;
+
+import java.sql.SQLNonTransientConnectionException;
+import java.sql.SQLTransientConnectionException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(basePackages = "uk.gov.hmcts.opal.controllers")
@@ -71,6 +77,24 @@ public class MaintenanceGlobalExceptionHandler {
     public ResponseEntity<ProblemDetail> handleDataAccessResourceFailureException(
         DataAccessResourceFailureException exception
     ) {
+        return databaseUnavailableResponse();
+    }
+
+    // Spring can wrap a connection failure before the transactional service method starts.
+    @ExceptionHandler(CannotCreateTransactionException.class)
+    public ResponseEntity<ProblemDetail> handleCannotCreateTransactionException(
+        CannotCreateTransactionException exception
+    ) {
+        if (exception.contains(DataAccessResourceFailureException.class)
+            || exception.contains(JDBCConnectionException.class)
+            || exception.contains(SQLTransientConnectionException.class)
+            || exception.contains(SQLNonTransientConnectionException.class)) {
+            return databaseUnavailableResponse();
+        }
+        return internalServerErrorResponse();
+    }
+
+    private ResponseEntity<ProblemDetail> databaseUnavailableResponse() {
         ProblemDetail problem = OpalProblemDetailFactory.createProblemDetail(
             HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable", "Opal database is currently unavailable",
             "database-unavailable", true, null, LOG
@@ -107,8 +131,12 @@ public class MaintenanceGlobalExceptionHandler {
             "optimistic-locking", null);
     }
 
-    @ExceptionHandler(IllegalStateException.class)
-    public ResponseEntity<ProblemDetail> handleIllegalStateException(IllegalStateException exception) {
+    @ExceptionHandler({IllegalStateException.class, RespondentAccountAuditException.class})
+    public ResponseEntity<ProblemDetail> handleInternalServerException(RuntimeException exception) {
+        return internalServerErrorResponse();
+    }
+
+    private ResponseEntity<ProblemDetail> internalServerErrorResponse() {
         return problemResponse(
             HttpStatus.INTERNAL_SERVER_ERROR,
             "Internal Server Error",

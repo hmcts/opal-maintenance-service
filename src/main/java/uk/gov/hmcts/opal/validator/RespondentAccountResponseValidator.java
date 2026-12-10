@@ -9,6 +9,7 @@ import uk.gov.hmcts.opal.generated.model.RespondentAccountAtAGlanceResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountHeaderResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountReplacePartyResponse;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountUpdateResponse;
 
 @Component
 @RequiredArgsConstructor
@@ -31,6 +32,10 @@ public class RespondentAccountResponseValidator {
 
     public void validate(RespondentAccountReplacePartyResponse response) {
         validate("RespondentAccountReplacePartyResponse", response, "Invalid Respondent account party replacement");
+    }
+
+    public void validate(RespondentAccountUpdateResponse response) {
+        validate("RespondentAccountUpdateResponse", response, "Invalid Respondent account case information");
     }
 
     private void validate(String schema, Object response, String safeMessage) {

@@ -8,16 +8,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-public record RespondentAccountPartyAlterationEvent(Long userId, String ipAddress, Instant occurredAt,
+public record RespondentAccountAlterationEvent(Long userId, String ipAddress, Instant occurredAt,
                                                    String operationId,
-                                                   Map<ParticipantCategory, List<Long>> participantIdsByCategory) {
-    public RespondentAccountPartyAlterationEvent {
-        if (userId == null || userId <= 0 || occurredAt == null || operationId == null || operationId.isBlank()) {
+                                                   Map<ParticipantCategory, List<Long>> participantIdsByCategory,
+                                                   Operation operation) {
+    public enum Operation {
+        AMEND_RESPONDENT_DETAILS,
+        AMEND_CASE_INFORMATION
+    }
+
+    public RespondentAccountAlterationEvent {
+        if (operation == null || userId == null || userId <= 0 || occurredAt == null
+            || operationId == null || operationId.isBlank()) {
             throw new IllegalArgumentException("Invalid Respondent alteration metadata");
         }
         var copy = new EnumMap<ParticipantCategory, List<Long>>(ParticipantCategory.class);
         Objects.requireNonNull(participantIdsByCategory).forEach((category, ids) -> {
             if (category == null || category == ParticipantCategory.APPLICANT || ids == null
+                || operation == Operation.AMEND_CASE_INFORMATION && category != ParticipantCategory.RESPONDENT
                 || ids.stream().anyMatch(id -> id == null || id <= 0)) {
                 throw new IllegalArgumentException("Invalid Respondent alteration participants");
             }

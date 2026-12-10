@@ -2,18 +2,19 @@
 <suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
   <!--Please add all the false positives under the below section-->
 
-  <suppress until="2026-12-10Z">
+  <suppress until="2027-03-01Z">
     <notes><![CDATA[
-    Reviewed 2026-09-02.
+    Reviewed 2026-12-10.
     CVE-2025-21199 applies to Microsoft Azure Agent Installer products under the CPE family
     cpe:2.3:a:microsoft:azure_agent:* and the NVD affected-software entries are for the "backup"
     and "site_recovery" products. This repo contains the Java libraries
     com.microsoft.azure:applicationinsights-core and com.microsoft.azure:applicationinsights-web,
     which are being mapped to the generic azure_agent CPE by Dependency-Check.
-    No newer com.microsoft.azure:applicationinsights-web release is currently available beyond 3.7.9.
-    Keep this suppression only for that false-positive CPE match.
+    The resolved Java libraries are both 3.7.10; neither is an Azure Backup or Site Recovery installer.
+    Keep this suppression only for this CVE and these reviewed artifact versions.
+    Source: https://nvd.nist.gov/vuln/detail/CVE-2025-21199
     ]]></notes>
-    <packageUrl regex="true">^pkg:maven/com\.microsoft\.azure/applicationinsights\-(core|web)@.*$</packageUrl>
+    <packageUrl regex="true">^pkg:maven/com\.microsoft\.azure/applicationinsights\-(core|web)@3\.7\.10$</packageUrl>
     <cve>CVE-2025-21199</cve>
   </suppress>
 
@@ -46,22 +47,18 @@
     <cve>CVE-2025-7962</cve>
   </suppress>
 
-  <suppress until="2026-12-10Z">
+  <suppress until="2027-03-01Z">
     <notes><![CDATA[
-    Reviewed 2026-06-24; suppression scope revisited 2026-10-12.
-    CVE-2025-15104 relates to nu.validator:validator, which is not present in this repo's runtime classpath.
-    Keep this suppression only for Dependency-Check false positives where validator libraries are mapped to the
-    generic CPE "validator:validator".
-    Runtime review found org.hibernate.validator:hibernate-validator:9.1.0.Final and
-    com.networknt:json-schema-validator:1.5.9. The current runtime now uses
-    com.networknt:json-schema-validator:3.0.8; match future versions of that artifact because
-    this CVE affects Nu Html Checker, not NetworkNT JSON Schema Validator. Test runtime review also found
-    com.github.java-json-tools:json-schema-validator:2.2.14. No nu.validator:validator dependency is present.
-    Fluid Attacks still reports no patch available for the affected Nu Html Checker product.
+    Reviewed 2026-12-10.
+    CVE-2025-15104 affects the Nu Html Checker product, nu.validator:validator.
+    Runtime and test dependency graphs contain no nu.validator:validator; the reported artifact is
+    com.networknt:json-schema-validator:3.0.9, a different JSON Schema validation library.
+    Dependency-Check maps its name to generic json-schema/validator CPEs.
+    Keep this suppression only for this CVE and the reviewed NetworkNT version; retain other CVE findings.
+    Source: https://fluidattacks.com/advisories/europe
+    Package: https://github.com/advisories/GHSA-fccg-7w3p-w66f
     ]]></notes>
-    <packageUrl regex="true">^pkg:maven/(org\.hibernate\.validator/hibernate-validator@9\.1\.0\.Final|com\.networknt/json-schema-validator@[^/?]+|com\.github\.java-json-tools/json-schema-validator@2\.2\.14)$</packageUrl>
-    <!-- Matches: cpe:2.3:a:validator:validator:<any>:*:*:*:*:*:*:* -->
-    <cpe>cpe:2.3:a:validator:validator:*:*:*:*:*:*:*:*</cpe>
+    <packageUrl regex="true">^pkg:maven/com\.networknt/json-schema-validator@3\.0\.9$</packageUrl>
     <cve>CVE-2025-15104</cve>
   </suppress>
   <suppress until="2026-08-31Z">
@@ -79,17 +76,19 @@
     <cve>CVE-2026-23907</cve>
     <cve>CVE-2026-33929</cve>
   </suppress>
-  <suppress until="2026-12-10Z">
+  <suppress until="2027-03-01Z">
     <notes><![CDATA[
-    Reviewed 2026-09-04.
-    CVE-2026-33117 applies to com.azure:azure-keyvault-keys local cryptographic verification
-    and is fixed in azure-keyvault-keys 4.10.6. This repo does not depend on
-    azure-keyvault-keys; it uses Azure Blob Storage via BlobServiceClientBuilder,
-    BlobContainerClient, and BlobClient, plus the Azure Service Bus client in tests.
-    Keep this suppression only for false-positive generic Azure SDK mappings against
-    those Azure client dependency chains.
+    Reviewed 2026-12-10.
+    CVE-2026-33117 affects local cryptographic verification in
+    com.azure:azure-security-keyvault-keys before 4.10.6. That artifact is absent from the
+    resolved runtime and test dependency graphs. The reported artifacts are shared Azure Core,
+    HTTP transport and JSON libraries used by Blob Storage and the Service Bus test client.
+    Dependency-Check incorrectly maps them to the generic Azure SDK CPE and compares their
+    independent versions against the Key Vault Keys fixed version.
+    Keep this suppression only for this CVE and the three reviewed artifact versions.
+    Source: https://github.com/advisories/GHSA-97jf-46m3-8953
     ]]></notes>
-    <packageUrl regex="true">^pkg:maven/com\.azure/(azure\-core@(1\.58\.(0|1)|1\.59\.0|1\.60\.0)|azure\-core\-http\-netty@(1\.16\.(4|5|6|8))|azure\-json@1\.5\.1|azure\-storage\-blob@12\.(34\.0|35\.(0|1))|azure\-storage\-common@12\.(33|34)\.0|azure\-storage\-internal\-avro@12\.(19|20)\.0|azure\-xml@1\.2\.1)$</packageUrl>
+    <packageUrl regex="true">^pkg:maven/com\.azure/(azure\-core@1\.60\.0|azure\-core\-http\-netty@1\.16\.8|azure\-json@1\.5\.1)$</packageUrl>
     <cve>CVE-2026-33117</cve>
   </suppress>
   <suppress until="2026-07-31Z">
