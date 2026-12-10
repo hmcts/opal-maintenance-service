@@ -40,11 +40,6 @@ export LAUNCH_DARKLY_OFFLINE_MODE=false
 export LAUNCH_DARKLY_SDK_KEY='<sdk-key-from-approved-secret-store>'
 ```
 
-The five draft-casefile endpoints share the frontend rollout flag
-`release-1c-rm-create-case-files`. Its fallback defaults to false. Set
-`RELEASE_1C_RM_CREATE_CASE_FILES_ENABLED=true` to exercise these endpoints
-locally with LaunchDarkly disabled. PR previews enable this fallback.
-
 The test user is needed only for optional authenticated diagnostic flows. Those
 flows require testing support. Standalone Compose enables it by default; for
 Gradle/IDE runs, enable it explicitly:
