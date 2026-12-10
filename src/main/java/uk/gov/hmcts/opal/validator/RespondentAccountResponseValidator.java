@@ -6,6 +6,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import uk.gov.hmcts.opal.common.exception.OpalApiException;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountAtAGlanceResponse;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountHeaderResponse;
 
 @Component
 @RequiredArgsConstructor
@@ -15,11 +16,19 @@ public class RespondentAccountResponseValidator {
     private final ObjectMapper json;
 
     public void validate(RespondentAccountAtAGlanceResponse response) {
+        validate("RespondentAccountAtAGlanceResponse", response, "Invalid Respondent account summary");
+    }
+
+    public void validate(RespondentAccountHeaderResponse response) {
+        validate("RespondentAccountHeaderResponse", response, "Invalid Respondent account header");
+    }
+
+    private void validate(String schema, Object response, String safeMessage) {
         try {
-            schemas.validate("RespondentAccountAtAGlanceResponse", json.writeValueAsBytes(response));
+            schemas.validate(schema, json.writeValueAsBytes(response));
         } catch (OpalApiException | JacksonException exception) {
             // Invalid stored data is a server error; omit payload and validation diagnostics.
-            throw new IllegalStateException("Invalid Respondent account summary");
+            throw new IllegalStateException(safeMessage);
         }
     }
 }
