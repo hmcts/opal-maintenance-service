@@ -66,7 +66,7 @@ paths:
                 empty: {value: {count: 0, summaries: []}}
                 counts: {value: {count: 3}}
         '400':
-          description: Invalid query parameters, invalid date range, or unsupported response media type
+          description: Invalid query parameters or date range
           content:
             application/problem+json:
               schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
@@ -80,6 +80,8 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '406':
+          $ref: './common.yaml#/components/responses/NotAcceptable'
         '500':
           description: Internal server error
           content:
@@ -219,6 +221,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '406':
+          $ref: './common.yaml#/components/responses/NotAcceptable'
         '409':
           description: The submission conflicts with database integrity constraints
           content:
@@ -291,7 +295,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/GetResponse'}
         '400':
-          description: Invalid request, invalid If-Match header, or unsupported response media type
+          description: Invalid request or If-Match header
           content:
             application/problem+json:
               schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
@@ -310,6 +314,8 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '406':
+          $ref: './common.yaml#/components/responses/NotAcceptable'
         '409':
           description: Owning Business Unit, lifecycle state or version conflict
           content:
@@ -376,7 +382,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/GetResponse'}
         '400':
-          description: Invalid request, invalid If-Match header, or unsupported response media type
+          description: Invalid request or If-Match header
           content:
             application/problem+json:
               schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
@@ -395,6 +401,8 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '406':
+          $ref: './common.yaml#/components/responses/NotAcceptable'
         '409':
           description: Owning Business Unit, lifecycle state or version conflict
           content:
@@ -450,7 +458,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/GetResponse'}
         '400':
-          description: Invalid Draft Casefile identifier or unsupported response media type
+          description: Invalid Draft Casefile identifier
           content:
             application/problem+json:
               schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
@@ -469,6 +477,8 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '406':
+          $ref: './common.yaml#/components/responses/NotAcceptable'
         '500':
           description: Internal server error
           content:

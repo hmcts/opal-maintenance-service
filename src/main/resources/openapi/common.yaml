@@ -6,6 +6,13 @@ info:
   title: Opal Maintenance Service
 
 components:
+  responses:
+    NotAcceptable:
+      description: Requested response media type is not supported
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
   schemas:
     ProblemDetail:
       type: object
