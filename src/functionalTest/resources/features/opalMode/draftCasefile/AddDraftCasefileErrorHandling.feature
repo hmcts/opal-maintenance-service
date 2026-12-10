@@ -1,4 +1,4 @@
-@Opal @JIRA-STORY:PO-10287 @JIRA-EPIC:PO-6506 @PO10287
+@Opal @JIRA-STORY:PO-10287 @JIRA-EPIC:PO-6506 @PO10287 @R1CRmCreateCaseFiles
 Feature: Draft Casefile creation failures
 
   Scenario Outline: Invalid Draft Casefile references are rejected
