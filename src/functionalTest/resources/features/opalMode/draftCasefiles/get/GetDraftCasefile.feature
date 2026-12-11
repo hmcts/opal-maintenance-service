@@ -1,4 +1,4 @@
-@Opal @PO10618 @JIRA-STORY:PO-10618 @JIRA-EPIC:PO-10817
+@Opal @PO10618 @JIRA-STORY:PO-10618 @JIRA-EPIC:PO-10817 @R1CRmCreateCaseFiles
 Feature: Retrieve a Draft Casefile
 
   Scenario: Retrieve a complete authorised Draft Casefile
