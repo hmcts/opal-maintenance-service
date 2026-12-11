@@ -46,6 +46,11 @@ Fines validation rules.
 
 ## Integration test reports
 
+The `integration` task sets `ROOT_APPENDER=CONSOLE` for its test JVM so logging
+completes synchronously before `CapturedOutput` assertions read console output.
+This keeps correlation and privacy checks independent of asynchronous console
+delivery, including in Jenkins and GitHub Actions.
+
 `./gradlew integration` generates JUnit XML under `build/test-results/integration`
 and an HTML report under `build/reports/tests/integration`. Its finalizer copies
 the HTML report to `integration-output/report`. The existing Zephyr JUnit 5
