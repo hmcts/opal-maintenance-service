@@ -1,0 +1,32 @@
+{
+  "creditor_account_id": "940101",
+  "version_number": "7",
+  "party_details": {
+    "party_id": "940111",
+    "organisation": false,
+    "individual_details": {
+      "title": "Mrs",
+      "forenames": "Helen",
+      "surname": "Carter"
+    }
+  },
+  "address_details": {
+    "address_line_1": "12 Orchard Way",
+    "address_line_2": "Cambridge",
+    "postcode": "CB2 1AB",
+    "country_id": "1",
+    "country_name": "United Kingdom"
+  },
+  "respondent_account_id": "930101",
+  "respondent_account_number": "26000101A",
+  "respondent_individual_details": {
+    "title": "Mr",
+    "forenames": "Daniel",
+    "surname": "Hayes",
+    "restrict_personal_information": false
+  },
+  "payout_status": {
+    "payment_method": "BACS payments",
+    "payment_hold": false
+  }
+}
