@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import tools.jackson.databind.json.JsonMapper;
+import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountAtAGlanceResponse;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderResponse;
 
 import java.io.IOException;
@@ -36,6 +37,43 @@ class MinorCreditorAccountResponseValidatorTest {
             """, MinorCreditorAccountHeaderResponse.class);
 
         assertThatCode(() -> validator.validate(response)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void acceptsACompleteSummaryRepresentation() throws IOException {
+        try (var input = getClass().getResourceAsStream("/account-details/minor-creditor-at-a-glance.json")) {
+            var response = JSON.readValue(input, MinorCreditorAccountAtAGlanceResponse.class);
+
+            assertThatCode(() -> validator.validate(response)).doesNotThrowAnyException();
+        }
+    }
+
+    @Test
+    void translatesSummarySerializationFailureWithoutLeakingItsCause() {
+        var response = new MinorCreditorAccountAtAGlanceResponse() {
+            @Override
+            public String getVersionNumber() {
+                throw new IllegalStateException("SYNTHETIC_PRIVATE_SERIALIZATION");
+            }
+        };
+
+        assertThatThrownBy(() -> validator.validate(response))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Invalid Minor Creditor account summary")
+            .hasMessageNotContaining("SYNTHETIC_PRIVATE_SERIALIZATION")
+            .hasNoCause();
+    }
+
+    @Test
+    void translatesInvalidSummaryWithoutPayloadOrValidationCause() {
+        var response = new MinorCreditorAccountAtAGlanceResponse()
+            .respondentAccountNumber("SYNTHETIC_PRIVATE_MINOR_CREDITOR");
+
+        assertThatThrownBy(() -> validator.validate(response))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Invalid Minor Creditor account summary")
+            .hasMessageNotContaining("SYNTHETIC_PRIVATE_MINOR_CREDITOR")
+            .hasNoCause();
     }
 
     @Test

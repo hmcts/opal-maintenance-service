@@ -8,6 +8,7 @@ import uk.gov.hmcts.opal.authorisation.MaintenanceUser;
 import uk.gov.hmcts.opal.common.logging.LogUtil;
 import uk.gov.hmcts.opal.event.AccountConsultationEvent;
 import uk.gov.hmcts.opal.event.AccountParticipantCategory;
+import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountAtAGlanceResponse;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderIndividualDetails;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountApplicantIndividual;
@@ -74,6 +75,27 @@ public class ConsultationLogger {
                 occurredAt
             );
         }
+    }
+
+    /**
+     * The validated summary includes the creditor Party ID, but its linked Respondent omits the source Party key.
+     * Select only individuals represented in the response; a false restriction flag is still personal information.
+     */
+    public void logConsultation(
+        Long respondentPartyId,
+        MinorCreditorAccountAtAGlanceResponse response,
+        MaintenanceUser user,
+        Instant occurredAt
+    ) {
+        Map<AccountParticipantCategory, List<Long>> participants = new EnumMap<>(AccountParticipantCategory.class);
+        var party = response.getPartyDetails();
+        if (!party.isOrganisation()) {
+            participants.put(AccountParticipantCategory.MINOR_CREDITOR, List.of(requirePartyId(party.getPartyId())));
+        }
+        if (response.getRespondentIndividualDetails() != null) {
+            participants.put(RESPONDENT, List.of(requirePartyId(respondentPartyId)));
+        }
+        publishConsultation(participants, user, occurredAt);
     }
 
     /**

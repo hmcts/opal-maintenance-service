@@ -14,6 +14,9 @@ import uk.gov.hmcts.opal.authorisation.MaintenanceUserService;
 import uk.gov.hmcts.opal.event.AccountConsultationEvent;
 import uk.gov.hmcts.opal.logging.ConsultationLogger;
 import uk.gov.hmcts.opal.mapper.MinorCreditorAccountHeaderMapper;
+import uk.gov.hmcts.opal.mapper.MinorCreditorAccountAtAGlanceMapper;
+import uk.gov.hmcts.opal.repository.MinorCreditorAccountAtAGlanceRepository;
+import uk.gov.hmcts.opal.repository.MinorCreditorAccountAtAGlanceProjection;
 import uk.gov.hmcts.opal.repository.MinorCreditorAccountHeaderProjection;
 import uk.gov.hmcts.opal.repository.MinorCreditorAccountHeaderRepository;
 import uk.gov.hmcts.opal.validator.MinorCreditorAccountResponseValidator;
@@ -40,6 +43,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static uk.gov.hmcts.opal.authorisation.MaintenancePermission.SEARCH_AND_VIEW_ACCOUNTS;
 import static uk.gov.hmcts.opal.event.AccountParticipantCategory.MINOR_CREDITOR;
+import static uk.gov.hmcts.opal.event.AccountParticipantCategory.RESPONDENT;
 
 class MinorCreditorAccountServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-09T12:00:00Z");
@@ -51,6 +55,10 @@ class MinorCreditorAccountServiceTest {
         spy(Mappers.getMapper(MinorCreditorAccountHeaderMapper.class));
     private final List<Object> events = new ArrayList<>();
     private final ConsultationLogger consultations = new ConsultationLogger(events::add);
+    private final MinorCreditorAccountAtAGlanceRepository summaryRepository =
+        mock(MinorCreditorAccountAtAGlanceRepository.class);
+    private final MinorCreditorAccountAtAGlanceMapper summaryMapper =
+        spy(Mappers.getMapper(MinorCreditorAccountAtAGlanceMapper.class));
     private MinorCreditorAccountService service;
 
     @BeforeAll
@@ -63,7 +71,7 @@ class MinorCreditorAccountServiceTest {
     @BeforeEach
     void setUp() {
         service = new MinorCreditorAccountService(repository, users, mapper, validator, consultations,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC), summaryRepository, summaryMapper);
         when(users.requireAuthorisedUser((short) 31004, SEARCH_AND_VIEW_ACCOUNTS)).thenReturn(USER);
     }
 
@@ -161,6 +169,100 @@ class MinorCreditorAccountServiceTest {
         assertThat(result.response().getPartyDetails().getOrganisationDetails().getOrganisationName())
             .isEqualTo("Meridian Support Foundation");
         assertThat(events).isEmpty();
+    }
+
+
+    @Test
+    void summaryReturnsStoredVersionAndBothConsultationCategories() {
+        when(summaryRepository.findSummaries(940001L)).thenReturn(List.of(summaryProjection(summaryValues())));
+
+        var result = service.getAtAGlance(940001L);
+
+        assertThat(result.version()).isEqualTo(7L);
+        assertThat(result.response().getCreditorAccountId()).isEqualTo("940001");
+        assertThat(result.response().getRespondentIndividualDetails().isRestrictPersonalInformation()).isFalse();
+        verify(summaryRepository).findSummaries(940001L);
+        verifyNoMoreInteractions(summaryRepository);
+        assertThat(events).singleElement().isInstanceOfSatisfying(AccountConsultationEvent.class, event -> {
+            assertThat(event.participantIdsByCategory()).containsExactlyInAnyOrderEntriesOf(
+                Map.of(MINOR_CREDITOR, List.of(940011L), RESPONDENT, List.of(930111L)));
+            assertThat(event.userId()).isEqualTo(42L);
+            assertThat(event.ipAddress()).isEqualTo("192.0.2.101");
+            assertThat(event.occurredAt()).isEqualTo(NOW);
+        });
+    }
+
+    @Test
+    void summaryNotFoundDoesNotAuthoriseMapOrPublish() {
+        assertThatThrownBy(() -> service.getAtAGlance(940099L)).isInstanceOf(EntityNotFoundException.class);
+        verifyNoInteractions(users, summaryMapper);
+        assertThat(events).isEmpty();
+    }
+
+    @Test
+    void summaryRejectsAmbiguityAfterAuthorisation() {
+        var row = summaryProjection(summaryValues());
+        when(summaryRepository.findSummaries(940001L)).thenReturn(List.of(row, row));
+
+        assertThatThrownBy(() -> service.getAtAGlance(940001L))
+            .isInstanceOf(IllegalStateException.class).hasMessage("Minor Creditor summary is ambiguous");
+        verify(users).requireAuthorisedUser((short) 31004, SEARCH_AND_VIEW_ACCOUNTS);
+        verifyNoInteractions(summaryMapper);
+        assertThat(events).isEmpty();
+    }
+
+    @Test
+    void summaryDenialPrecedesStoredAmbiguity() {
+        var row = summaryProjection(summaryValues());
+        when(summaryRepository.findSummaries(940001L)).thenReturn(List.of(row, row));
+        when(users.requireAuthorisedUser((short) 31004, SEARCH_AND_VIEW_ACCOUNTS))
+            .thenThrow(new AccessDeniedException("Denied"));
+
+        assertThatThrownBy(() -> service.getAtAGlance(940001L)).isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(summaryMapper);
+        assertThat(events).isEmpty();
+    }
+
+    @Test
+    void invalidSummaryDoesNotPublishAConsultation() {
+        var values = summaryValues();
+        values.put("respondentSurname", null);
+        when(summaryRepository.findSummaries(940001L)).thenReturn(List.of(summaryProjection(values)));
+
+        assertThatThrownBy(() -> service.getAtAGlance(940001L))
+            .isInstanceOf(IllegalStateException.class).hasMessage("Invalid Minor Creditor account summary");
+        assertThat(events).isEmpty();
+    }
+
+    @Test
+    void summaryMappingFailureDoesNotPublish() {
+        var row = summaryProjection(summaryValues());
+        when(summaryRepository.findSummaries(940001L)).thenReturn(List.of(row));
+        doThrow(new IllegalStateException("Mapping failed")).when(summaryMapper).toResponse(row);
+
+        assertThatThrownBy(() -> service.getAtAGlance(940001L))
+            .isInstanceOf(IllegalStateException.class).hasMessage("Mapping failed");
+        assertThat(events).isEmpty();
+    }
+
+    private static MinorCreditorAccountAtAGlanceProjection summaryProjection(Map<String, Object> values) {
+        return new SpelAwareProxyProjectionFactory().createProjection(
+            MinorCreditorAccountAtAGlanceProjection.class, values);
+    }
+
+    private static Map<String, Object> summaryValues() {
+        var values = values();
+        values.put("addressLine1", "12 Orchard Way");
+        values.put("countryId", 1L);
+        values.put("countryName", "United Kingdom");
+        values.put("payByBacs", true);
+        values.put("respondentAccountId", 930101L);
+        values.put("respondentAccountNumber", "26000101A");
+        values.put("respondentPartyId", 930111L);
+        values.put("respondentForenames", "Daniel");
+        values.put("respondentSurname", "Hayes");
+        values.put("respondentRestrictPersonalInformation", false);
+        return values;
     }
 
     private static MinorCreditorAccountHeaderProjection projection(Map<String, Object> values) {
