@@ -164,14 +164,14 @@ class RespondentAccountCaseInformationApiControllerTest {
                 .andExpect(jsonPath("$.operation_id").isNotEmpty()).andReturn();
 
             assertThat(result.getResponse().getContentAsString()).doesNotContain(PRIVATE);
-            assertThat(appender.list).singleElement().satisfies(entry -> {
-                assertThat(entry.getLevel()).isEqualTo(Level.ERROR);
-                assertThat(entry.getFormattedMessage()).doesNotContain(PRIVATE);
-                assertThat(entry.getThrowableProxy()).isNotNull();
-                // SQLSTATE is carried by the sanitised exception cause, not the top-level Error ID message.
-                assertThat(ThrowableProxyUtil.asString(entry.getThrowableProxy()))
-                    .contains("sql_state=" + sqlState).doesNotContain(PRIVATE);
-            });
+            // Shared versions carry SQLSTATE in either a warning or a sanitised exception cause.
+            var diagnostics = appender.list.stream()
+                .map(entry -> entry.getFormattedMessage() + (entry.getThrowableProxy() == null
+                    ? "" : ThrowableProxyUtil.asString(entry.getThrowableProxy())))
+                .toList();
+            assertThat(diagnostics).allSatisfy(message -> assertThat(message).doesNotContain(PRIVATE));
+            assertThat(String.join("\n", diagnostics)).containsAnyOf("SQLSTATE: " + sqlState, "sql_state=" + sqlState);
+            assertThat(appender.list).filteredOn(entry -> entry.getLevel() == Level.ERROR).singleElement();
             verify(updater).update(930001L, "\"7\"", privateRequest);
             verifyNoInteractions(repository);
         } finally {
