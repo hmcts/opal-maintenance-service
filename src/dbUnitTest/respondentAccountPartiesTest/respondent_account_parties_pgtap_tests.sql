@@ -9,7 +9,7 @@
  *
  * Date        Author        Ticket        Nature of Change
  * ----------  ------------  ------------  ----------------------------------------
- * 03/10/2026  Chris Larkin     PO-10656      Initial pgTAP test suite.
+ * 03/10/2026  Chris Larkin  PO-10656      Initial pgTAP test suite.
  * 11/12/2026  Kamil Abdulsalam  PO-12573  Verify the typed reverse index and lookup paths.
  */
 -- OPAL-DB-UPGRADE {"id":"respondent_account_parties.reverse_index","candidate":"ddl/V1_71__add_respondent_account_parties_reverse_index.sql","scope":"both","data":"migration-created-only","inputs":["src/main/resources/db/migration/ddl/V1_6__create_business_units_table.sql","src/main/resources/db/migration/ddl/V1_9__create_major_creditors_table.sql","src/main/resources/db/migration/ddl/V1_11__create_maintenance_applications_table.sql","src/main/resources/db/migration/data/allEnvs/V1_12__insert_maintenance_applications_reference_data.sql","src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_26__create_respondent_accounts_table.sql","src/main/resources/db/migration/ddl/V1_27__create_creditor_accounts_table.sql","src/main/resources/db/migration/ddl/V1_28__create_respondent_account_parties_table.sql"],"contract":{"type":"data","objects":{"created":[],"replaced":[]},"preserve":{"rows":["public.respondent_account_parties","public.respondent_accounts"],"tables":["public.respondent_accounts"],"routines":[],"enums":["public.t_association_type_enum"],"sequences":["public.respondent_account_party_id_seq"]},"assertion":"respondent_account_parties.reverse_index","custom":{"verify":"owner"}}}
