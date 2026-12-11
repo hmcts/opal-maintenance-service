@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_70__create_v_search_respondent_accounts.sql
+ * MODULE      : V1_72__create_v_search_respondent_accounts.sql
  *
  * DESCRIPTION : Expose published RM Respondent cases and optional Applicant data for Search Cases.
  *
