@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import uk.gov.hmcts.opal.event.AccountParticipantCategory;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderResponse;
+import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountAtAGlanceResponse;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderPartyDetails;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderIndividualDetails;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyAlias;
@@ -40,6 +41,71 @@ class ConsultationLoggerTest {
 
     private final List<Object> events = new ArrayList<>();
     private final ConsultationLogger logger = new ConsultationLogger(events::add);
+
+
+    @ParameterizedTest
+    @CsvSource({"false,true,2", "true,true,1", "false,false,1", "true,false,0"})
+    void summarySelectsOnlyReturnedIndividuals(boolean organisation, boolean linked, int categoryCount)
+        throws java.io.IOException {
+        try (var input = getClass().getResourceAsStream("/account-details/minor-creditor-at-a-glance.json")) {
+            var response = tools.jackson.databind.json.JsonMapper.builder().build()
+                .readValue(input, MinorCreditorAccountAtAGlanceResponse.class);
+            response.getPartyDetails().organisation(organisation);
+            if (!linked) {
+                response.respondentAccountId(null).respondentAccountNumber(null).respondentIndividualDetails(null);
+            }
+            logger.logConsultation(930111L, response, USER, NOW);
+
+            if (categoryCount == 0) {
+                assertThat(events).isEmpty();
+            } else {
+                assertThat(events).singleElement().isInstanceOfSatisfying(AccountConsultationEvent.class, event -> {
+                    assertThat(event.participantIdsByCategory()).hasSize(categoryCount);
+                    assertThat(event.participantIdsByCategory().containsKey(AccountParticipantCategory.MINOR_CREDITOR))
+                        .isEqualTo(!organisation);
+                    assertThat(event.participantIdsByCategory().containsKey(RESPONDENT)).isEqualTo(linked);
+                    if (!organisation) {
+                        assertThat(event.participantIdsByCategory().get(AccountParticipantCategory.MINOR_CREDITOR))
+                            .containsExactly(940111L);
+                    }
+                    if (linked) {
+                        assertThat(event.participantIdsByCategory().get(RESPONDENT)).containsExactly(930111L);
+                    }
+                    assertThat(event.userId()).isEqualTo(USER.userId());
+                    assertThat(event.occurredAt()).isEqualTo(NOW);
+                    assertThat(event.ipAddress()).isEqualTo("192.0.2.1");
+                    assertThat(event.operationId()).isNotBlank();
+                });
+            }
+        }
+    }
+
+    @Test
+    void summaryKeepsTheSameNumericIdInDifferentCategories() throws java.io.IOException {
+        try (var input = getClass().getResourceAsStream("/account-details/minor-creditor-at-a-glance.json")) {
+            var response = tools.jackson.databind.json.JsonMapper.builder().build()
+                .readValue(input, MinorCreditorAccountAtAGlanceResponse.class);
+
+            logger.logConsultation(940111L, response, USER, NOW);
+
+            assertThat(events).singleElement().isInstanceOfSatisfying(AccountConsultationEvent.class, event ->
+                assertThat(event.participantIdsByCategory()).containsExactlyInAnyOrderEntriesOf(
+                    Map.of(AccountParticipantCategory.MINOR_CREDITOR, List.of(940111L),
+                        RESPONDENT, List.of(940111L))));
+        }
+    }
+
+    @Test
+    void summaryCannotPublishRespondentPersonalDataWithoutItsSourceId() throws java.io.IOException {
+        try (var input = getClass().getResourceAsStream("/account-details/minor-creditor-at-a-glance.json")) {
+            var response = tools.jackson.databind.json.JsonMapper.builder().build()
+                .readValue(input, MinorCreditorAccountAtAGlanceResponse.class);
+
+            assertThatThrownBy(() -> logger.logConsultation(null, response, USER, NOW))
+                .isInstanceOf(IllegalStateException.class);
+            assertThat(events).isEmpty();
+        }
+    }
 
     @AfterEach
     void clearLoggingContext() {
