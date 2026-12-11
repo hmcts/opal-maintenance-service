@@ -88,11 +88,18 @@ Use the Jira key as the branch identifier for ticketed work, for example
 
 ## Commits
 
-Use Conventional Commits:
+For ticketed work, start the commit subject with the ticket number from the
+working branch, followed by the exact ticket title:
+`<ticket-number> <ticket-title>`.
+
+For example:
+`PO-11780 BE - Get Respondent Account Header Summary (create new API)`.
+
+For work without a ticket, use Conventional Commits:
 `<type>(<optional-scope>): <imperative summary>`.
 
-Accepted types are `feat`, `fix`, `test`, `docs`, `refactor`, `chore`, and
-`ci`. Keep the subject to a maximum of 72 characters and never include
+Accepted non-ticketed types are `feat`, `fix`, `test`, `docs`, `refactor`, `chore`,
+and `ci`; keep non-ticketed subjects to a maximum of 72 characters. Never include
 sensitive information in a commit message.
 
 ## Pull requests
