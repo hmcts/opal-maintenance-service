@@ -11,14 +11,17 @@ import org.springframework.security.access.AccessDeniedException;
 import tools.jackson.databind.json.JsonMapper;
 import uk.gov.hmcts.opal.authorisation.MaintenanceUser;
 import uk.gov.hmcts.opal.authorisation.MaintenanceUserService;
+import uk.gov.hmcts.opal.authorisation.MinorCreditorBankDetailsAccess;
 import uk.gov.hmcts.opal.event.AccountConsultationEvent;
 import uk.gov.hmcts.opal.logging.ConsultationLogger;
 import uk.gov.hmcts.opal.mapper.MinorCreditorAccountHeaderMapper;
+import uk.gov.hmcts.opal.mapper.MinorCreditorAccountDetailsMapper;
 import uk.gov.hmcts.opal.mapper.MinorCreditorAccountAtAGlanceMapper;
 import uk.gov.hmcts.opal.repository.MinorCreditorAccountAtAGlanceRepository;
 import uk.gov.hmcts.opal.repository.MinorCreditorAccountAtAGlanceProjection;
 import uk.gov.hmcts.opal.repository.MinorCreditorAccountHeaderProjection;
 import uk.gov.hmcts.opal.repository.MinorCreditorAccountHeaderRepository;
+import uk.gov.hmcts.opal.repository.MinorCreditorAccountDetailsRepository;
 import uk.gov.hmcts.opal.validator.MinorCreditorAccountResponseValidator;
 import uk.gov.hmcts.opal.validator.OpenApiSchemaValidator;
 
@@ -71,7 +74,9 @@ class MinorCreditorAccountServiceTest {
     @BeforeEach
     void setUp() {
         service = new MinorCreditorAccountService(repository, users, mapper, validator, consultations,
-            Clock.fixed(NOW, ZoneOffset.UTC), summaryRepository, summaryMapper);
+            Clock.fixed(NOW, ZoneOffset.UTC), summaryRepository, summaryMapper,
+            mock(MinorCreditorAccountDetailsRepository.class), mock(MinorCreditorAccountDetailsMapper.class),
+            mock(MinorCreditorAccountBankDetailsReader.class), mock(MinorCreditorBankDetailsAccess.class));
         when(users.requireAuthorisedUser((short) 31004, SEARCH_AND_VIEW_ACCOUNTS)).thenReturn(USER);
     }
 
