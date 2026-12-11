@@ -10,6 +10,7 @@ import uk.gov.hmcts.opal.common.spring.security.OpalJwtAuthenticationToken;
 import uk.gov.hmcts.opal.common.user.authorisation.model.BusinessUnitUser;
 import uk.gov.hmcts.opal.common.user.authorisation.model.Domain;
 import uk.gov.hmcts.opal.common.user.authorisation.model.DomainBusinessUnitUsers;
+import uk.gov.hmcts.opal.common.user.authorisation.model.PermissionDescriptor;
 import uk.gov.hmcts.opal.common.user.authorisation.model.UserStateV2;
 import uk.gov.hmcts.opal.common.util.SecurityUtil;
 import uk.gov.hmcts.opal.logging.PersonalDataIpAddress;
@@ -66,6 +67,22 @@ public class MaintenanceUserService {
 
         return new MaintenanceUser(userState.getUserId(), businessUnitUser.getBusinessUnitUserId(),
             userState.getName(), requestIpAddress());
+    }
+
+    /** Checks an optional field-level grant without turning its absence into rejection of the whole account read. */
+    public boolean hasPermission(Short businessUnitId, PermissionDescriptor permission) {
+        if (businessUnitId == null) {
+            return false;
+        }
+        var token = SecurityUtil.getOpalJwtAuthenticationTokenForCurrentUser();
+        return Optional.ofNullable(token.getUserState())
+            .map(UserStateV2::getDomains)
+            .map(domains -> domains.get(Domain.MAINTENANCE))
+            .filter(domain -> domain.getBusinessUnitUsers() != null)
+            .flatMap(domain -> domain.getBusinessUnitUserForBusinessUnit(businessUnitId))
+            .filter(user -> user.getPermissions() != null)
+            .map(user -> user.hasPermission(permission))
+            .orElse(false);
     }
 
     private String requestIpAddress() {

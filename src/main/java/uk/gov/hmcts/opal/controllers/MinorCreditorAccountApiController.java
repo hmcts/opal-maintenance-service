@@ -8,6 +8,7 @@ import uk.gov.hmcts.opal.common.launchdarkly.FeatureToggle;
 import uk.gov.hmcts.opal.generated.http.api.MinorCreditorAccountApi;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountAtAGlanceResponse;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderResponse;
+import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountDetailsResponse;
 import uk.gov.hmcts.opal.service.MinorCreditorAccountService;
 
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
@@ -17,6 +18,16 @@ import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 public class MinorCreditorAccountApiController implements MinorCreditorAccountApi {
 
     private final MinorCreditorAccountService service;
+
+    @Override
+    @GetMapping(value = "/minor-creditor-accounts/{creditorAccountId}", produces = APPLICATION_JSON_VALUE)
+    @FeatureToggle(feature = "release-1c-rm-account-details")
+    public ResponseEntity<MinorCreditorAccountDetailsResponse> getMinorCreditorAccount(Long creditorAccountId) {
+        var result = service.getDetails(creditorAccountId);
+        return ResponseEntity.ok()
+            .eTag(Long.toString(result.version()))
+            .body(result.response());
+    }
 
     @Override
     // Negotiate successful JSON separately from the generated interface's Problem JSON media type.

@@ -7,15 +7,19 @@ import org.springframework.dao.support.DataAccessUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import uk.gov.hmcts.opal.authorisation.MaintenanceUserService;
+import uk.gov.hmcts.opal.authorisation.MinorCreditorBankDetailsAccess;
 import uk.gov.hmcts.opal.dto.VersionedResponse;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountAtAGlanceResponse;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderResponse;
+import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountDetailsResponse;
 import uk.gov.hmcts.opal.logging.ConsultationLogger;
 import uk.gov.hmcts.opal.mapper.MinorCreditorAccountAtAGlanceMapper;
 import uk.gov.hmcts.opal.mapper.MinorCreditorAccountHeaderMapper;
+import uk.gov.hmcts.opal.mapper.MinorCreditorAccountDetailsMapper;
 import uk.gov.hmcts.opal.repository.MinorCreditorAccountAtAGlanceRepository;
 import uk.gov.hmcts.opal.repository.MinorCreditorAccountAtAGlanceProjection;
 import uk.gov.hmcts.opal.repository.MinorCreditorAccountHeaderRepository;
+import uk.gov.hmcts.opal.repository.MinorCreditorAccountDetailsRepository;
 import uk.gov.hmcts.opal.validator.MinorCreditorAccountResponseValidator;
 
 import java.time.Clock;
@@ -35,6 +39,29 @@ public class MinorCreditorAccountService {
     private final Clock clock;
     private final MinorCreditorAccountAtAGlanceRepository summaryRepository;
     private final MinorCreditorAccountAtAGlanceMapper summaryMapper;
+    private final MinorCreditorAccountDetailsRepository detailsRepository;
+    private final MinorCreditorAccountDetailsMapper detailsMapper;
+    private final MinorCreditorAccountBankDetailsReader bankDetailsReader;
+    private final MinorCreditorBankDetailsAccess bankDetailsAccess;
+
+    @Transactional(readOnly = true)
+    public VersionedResponse<MinorCreditorAccountDetailsResponse> getDetails(Long creditorAccountId) {
+        // Load the account and its existing Party/address using one unique-key query.
+        var row = detailsRepository.findDetails(creditorAccountId)
+            .orElseThrow(() -> new EntityNotFoundException("Minor Creditor account not found"));
+
+        // Account reading and nested banking are separate permissions in this account's stored owning BU.
+        var user = userService.requireAuthorisedUser(row.getBusinessUnitId(), SEARCH_AND_VIEW_ACCOUNTS);
+        var banking = bankDetailsReader.read(row, bankDetailsAccess.canView(row.getBusinessUnitId()));
+
+        // Map the prepared data to JSON DTOs, then let the response schema enforce required output.
+        var response = detailsMapper.toResponse(row, banking);
+        responseValidator.validate(response);
+
+        // The existing listener sends the selected Consultation after commit and successful HTTP completion.
+        consultationLogger.logConsultation(response, user, clock.instant());
+        return new VersionedResponse<>(response, row.getVersionNumber());
+    }
 
     @Transactional(readOnly = true)
     public VersionedResponse<MinorCreditorAccountHeaderResponse> getHeaderSummary(Long creditorAccountId) {
