@@ -9,6 +9,7 @@ import uk.gov.hmcts.opal.common.logging.LogUtil;
 import uk.gov.hmcts.opal.event.AccountConsultationEvent;
 import uk.gov.hmcts.opal.event.AccountParticipantCategory;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountAtAGlanceResponse;
+import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountDetailsResponse;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderIndividualDetails;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountApplicantIndividual;
@@ -45,6 +46,23 @@ import static uk.gov.hmcts.opal.event.AccountParticipantCategory.RESPONDENT;
 public class ConsultationLogger {
 
     private final ApplicationEventPublisher publisher;
+
+    public void logConsultation(
+        MinorCreditorAccountDetailsResponse response,
+        MaintenanceUser user,
+        Instant occurredAt
+    ) {
+        var party = response.getMinorCreditorAccountParty();
+        // Bank details belong to this creditor account and use the creditor's Party identity.
+        // Organisation-only details do not identify an individual for Consultation.
+        if (!party.getPartyDetails().isOrganisation()) {
+            publishConsultation(
+                Map.of(AccountParticipantCategory.MINOR_CREDITOR,
+                List.of(requirePartyId(party.getMinorCreditorPartyId()))),
+                user,
+                occurredAt);
+        }
+    }
 
     public void logConsultation(
         Long respondentPartyId,

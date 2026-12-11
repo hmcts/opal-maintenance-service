@@ -334,10 +334,12 @@ components:
           minLength: 1
           maxLength: 18
         bic_or_swift_code:
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
           type: string
           minLength: 8
           maxLength: 11
         iban:
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
           type: string
           maxLength: 34
         payment_reference:
@@ -345,13 +347,16 @@ components:
           minLength: 1
           maxLength: 18
         bank_name:
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
           type: string
           maxLength: 100
         branch_code_or_sort_code:
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
           type: string
           minLength: 1
           maxLength: 12
         account_number:
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
           type: string
           maxLength: 20
       description: >-
