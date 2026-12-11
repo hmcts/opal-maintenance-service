@@ -4,6 +4,9 @@ Opal Maintenance Service is a Java 21 Spring Boot service responsible for Opal m
 
 Build notification setup and operation are described in [Build alerts](docs/BUILD_ALERTS.md).
 
+The [Major Creditor Header API](docs/MAJOR_CREDITOR_HEADER.md) records its
+agreed response and outstanding runtime delivery dependencies.
+
 ## Getting Started
 
 ### Prerequisites
