@@ -13,7 +13,8 @@
  */
 
 CREATE VIEW public.v_search_minor_creditor_accounts AS
-SELECT ca.creditor_account_id,
+SELECT DISTINCT
+       ca.creditor_account_id,
        ca.account_number,
        ca.business_unit_id,
        p.party_id,
@@ -22,13 +23,10 @@ SELECT ca.creditor_account_id,
        p.forenames,
        p.organisation_name,
        p.postcode,
-       pairs.respondent_account_id
-FROM (
-    SELECT DISTINCT creditor_account_id, respondent_account_id
-    FROM public.order_terms
-) AS pairs
-JOIN public.creditor_accounts AS ca ON ca.creditor_account_id = pairs.creditor_account_id
+       ot.respondent_account_id
+FROM public.creditor_accounts AS ca
 JOIN public.parties AS p ON p.party_id = ca.minor_creditor_party_id
+JOIN public.order_terms AS ot ON ot.creditor_account_id = ca.creditor_account_id
 WHERE ca.creditor_account_type = 'MN';
 
 COMMENT ON VIEW public.v_search_minor_creditor_accounts
