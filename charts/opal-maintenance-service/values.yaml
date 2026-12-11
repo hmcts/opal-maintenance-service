@@ -1,7 +1,7 @@
 java:
   applicationPort: 4551
   image: 'hmctsprod.azurecr.io/opal/maintenance-service:latest'
-  ingressHost: opal-maintenance-service.{{ .Values.global.environment }}.platform.hmcts.net
+  ingressHost: opal-maintenance-service{{ include `opal.envSuffix` . }}.{{ .Values.global.environment }}.platform.hmcts.net
   keyVaults:
     opal:
       secrets:
@@ -39,12 +39,12 @@ java:
           alias: REDIS_CONNECTION_STRING
   environment:
     RUN_DB_MIGRATION_ON_STARTUP: true
-    OPAL_RM_FRONTEND_URL: https://opal-rm-frontend.{{ .Values.global.environment }}.apps.hmcts.net
+    OPAL_RM_FRONTEND_URL: https://opal-rm-frontend{{ include `opal.envSuffix` . }}.{{ .Values.global.environment }}.apps.hmcts.net
     # Shared staging needs test cleanup; keep other environments disabled by default.
     TESTING_SUPPORT_ENDPOINTS_ENABLED: '{{ eq .Values.global.environment `stg` }}'
     LAUNCH_DARKLY_ENABLED: true
     OPAL_REDIS_ENABLED: true
-    OPAL_USER_SERVICE_API_URL: https://opal-user-service.{{ .Values.global.environment }}.platform.hmcts.net
+    OPAL_USER_SERVICE_API_URL: https://opal-user-service{{ include `opal.envSuffix` . }}.{{ .Values.global.environment }}.platform.hmcts.net
     FLYWAY_LOCATIONS: classpath:db/migration/ddl,classpath:db/migration/data/allEnvs
     SERVICEBUS_LOGGING_PDPL_PROTOCOL: amqps
     SERVICEBUS_PROTOCOL: amqps
