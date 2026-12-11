@@ -8,6 +8,7 @@ import org.apache.qpid.jms.JmsConnectionFactory;
 import org.apache.qpid.jms.policy.JmsDefaultPrefetchPolicy;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.util.ErrorHandler;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -35,6 +36,9 @@ class DraftCasefileQueueJmsConfigTest {
         new ApplicationContextRunner().withUserConfiguration(DraftCasefileQueueJmsConfig.class)
             .withBean(ServiceBusProperties.class, () -> properties)
             .withBean(ServiceBusConnectionStringParser.class, () -> new ServiceBusConnectionStringParser(properties))
+            // Test the application default independently of local service environment overrides.
+            .withInitializer(context -> context.getEnvironment().getPropertySources()
+                .remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME))
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .run(context -> assertThat(context).hasSingleBean(
                 org.springframework.jms.config.DefaultJmsListenerContainerFactory.class));
