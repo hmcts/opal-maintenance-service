@@ -11,6 +11,7 @@
  * Date        Author         Ticket        Nature of Change
  * ----------  -------------  ------------  ----------------------------------------
  * 16/10/2026  Frankie Moran  PO-10647      Initial pgTAP test suite.
+ * 14/12/2026  Senna Semakula-Buuza  PO-11803  Expect empty additive columns on the current schema.
  */
 -- OPAL-DB-UPGRADE {"id":"p_insert_parties.create","candidate":"ddl/V1_56__create_p_insert_parties_procedure.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"routine","identity":"public.p_insert_parties(json,public.t_party_account_type_enum)"}],"replaced":[]},"preserve":{"rows":["public.parties","public.countries"],"tables":["public.parties","public.countries"],"routines":[],"enums":["public.t_party_account_type_enum"],"sequences":["public.party_id_seq","public.country_id_seq"]},"assertion":"parties.create"}}
 \set ON_ERROR_STOP 1
@@ -571,6 +572,10 @@ $cases$;
 -- Setup: Inspect exact IN identity, ordered IN/OUT arguments, defaults, comment and UTF-8.
 -- Expected: Six catalogue assertions, four per case and eight rollback/cleanup assertions.
 -- -----------------------------------------------------------------------------
+UPDATE pp_cases
+SET expected = expected || '{"main_telephone_number":null,"other_telephone_number":null}'::jsonb
+WHERE :'opal_assertion_group' = 'parties.current' AND expected IS NOT NULL;
+
 SELECT plan(14 + 4*(SELECT COUNT(*)::INTEGER FROM pp_cases));
 SELECT ok((SELECT prokind='p' FROM pg_proc WHERE oid=
     TO_REGPROCEDURE('public.p_insert_parties(json,public.t_party_account_type_enum)')),
