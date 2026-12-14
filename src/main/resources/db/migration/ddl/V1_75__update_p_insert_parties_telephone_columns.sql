@@ -22,7 +22,7 @@ AS $$
  * Date        Author         Ticket        Nature of Change
  * ----------  -------------  ------------  ----------------------------------------
  * 16/10/2026  Frankie Moran  PO-10647      Create one-Party insertion helper.
- * 14/12/2026  Senna Semakula-Buuza  PO-11802  Store both telephone numbers in their named columns.
+ * 14/12/2026  Senna Semakula-Buuza  PO-11802  Map telephone numbers and use the standard exception handler.
  */
 DECLARE
     v_organisation BOOLEAN;
@@ -212,6 +212,9 @@ BEGIN
 
 EXCEPTION
     WHEN OTHERS THEN
+        RAISE NOTICE 'Unexpected error in public.p_insert_parties: SQLSTATE %',
+            SQLSTATE;
+
         RAISE;
 END;
 $$;
