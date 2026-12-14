@@ -11,11 +11,14 @@
  * ----------  ------------  ------------  ----------------------------------------
  * 03/10/2026  Chris Larkin  PO-10654      Initial pgTAP test suite.
  * 14/12/2026  Senna Semakula-Buuza  PO-11803  Cover additive telephone storage and predecessor preservation.
+ * 14/12/2026  Senna Semakula-Buuza  PO-11803  Verify final columns, preserved rows and publication.
  */
 
 -- OPAL-DB-UPGRADE {"id":"parties.telephone_columns","candidate":"ddl/V1_74__add_parties_telephone_numbers.sql","scope":"both","data":"approved-synthetic","inputs":["src/main/resources/db/migration/ddl/V1_2__create_countries_table.sql","src/main/resources/db/migration/data/allEnvs/V1_5__insert_countries_reference_data.sql","src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_56__create_p_insert_parties_procedure.sql"],"contract":{"type":"data","objects":{"created":[],"replaced":[]},"preserve":{"rows":["public.countries"],"tables":["public.countries"],"routines":["public.p_insert_parties(json,public.t_party_account_type_enum)"],"enums":["public.t_party_account_type_enum"],"sequences":["public.party_id_seq","public.country_id_seq"]},"observe":{"rows":["public.parties"],"sequences":[]},"assertion":"parties.telephone_columns","custom":{"prepare":"src/dbUnitTest/upgradeCases/parties_telephone_columns_prepare.sql","verify":"src/dbUnitTest/upgradeCases/parties_telephone_columns_verify.sql"}}}
 -- Approved data scenario: PO-11803, approved 14 December 2026.
 -- Two predecessor Parties: distinct home/business/mobile values and an unrelated Party.
+-- OPAL-DB-UPGRADE {"id":"parties.telephone_removal","candidate":"ddl/V1_76__drop_parties_legacy_telephone_columns.sql","scope":"both","data":"approved-synthetic","inputs":["src/main/resources/db/migration/ddl/V1_2__create_countries_table.sql","src/main/resources/db/migration/data/allEnvs/V1_5__insert_countries_reference_data.sql","src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_56__create_p_insert_parties_procedure.sql","src/main/resources/db/migration/ddl/V1_74__add_parties_telephone_numbers.sql","src/main/resources/db/migration/ddl/V1_75__update_p_insert_parties_telephone_columns.sql"],"contract":{"type":"data","objects":{"created":[],"replaced":[]},"preserve":{"rows":["public.countries"],"tables":["public.countries"],"routines":["public.p_insert_parties(json,public.t_party_account_type_enum)"],"enums":["public.t_party_account_type_enum"],"sequences":["public.party_id_seq","public.country_id_seq"]},"observe":{"rows":["public.parties"],"sequences":[]},"assertion":"parties.telephone_removal","custom":{"prepare":"src/dbUnitTest/upgradeCases/parties_telephone_drop_prepare.sql","verify":"owner"}}}
+-- Approved data scenario: PO-11803 removal, 14 December 2026. Legacy-only, switched-writer and five-value control Parties.
 
 -- PO-10654: V1_20__create_parties_table.sql
 -- Boundary applicability: fresh DB-01; direct PostgreSQL catalogue and behaviour.
@@ -27,7 +30,59 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
 SET LOCAL search_path = public, pg_temp;
 SET LOCAL TIME ZONE 'UTC';
-SELECT plan(114);
+\if :{?opal_assertion_group}
+\else
+    \set opal_assertion_group parties.telephone_removal
+\endif
+SELECT :'opal_assertion_group' = 'parties.telephone_columns' AS cv_expanded,
+       :'opal_assertion_group' IN ('parties.telephone_columns','parties.telephone_removal') AS cv_valid,
+       :'opal_phase' = 'verify' AS cv_verify \gset
+\if :cv_valid
+\else
+    DO $guard$ BEGIN RAISE EXCEPTION 'Unknown Parties assertion group'; END; $guard$;
+\endif
+\if :cv_verify
+-- Scenario: Remove exactly the three old keys across the entire predecessor row set.
+-- Setup: Reinsert observed old values into a comparison projection only.
+-- Expected: Exact original row text, IDs and multiplicity, including unrelated rows.
+\ir ../support/upgrade_contract.sql
+SELECT plan(3);
+SELECT pg_temp.opal_contract_load(
+    :'opal_contract_json'::jsonb, :'opal_scenario_id', :'opal_candidate_version', :'opal_predecessor_version'
+) AS saved \gset
+WITH previous AS (
+    SELECT value::jsonb AS original
+    FROM jsonb_array_elements_text(:'saved'::jsonb #> '{observed,rows,public.parties}')
+), reconstructed AS (
+    SELECT p.party_id, p.organisation, p.organisation_name, p.foreign_authority_reference,
+           p.surname, p.forenames, p.title, p.birth_date, p.national_insurance_number,
+           p.address_line_1, p.address_line_2, p.address_line_3, p.address_line_4, p.address_line_5, p.postcode,
+           original->>'telephone_home' AS telephone_home, original->>'telephone_business' AS telephone_business,
+           original->>'telephone_mobile' AS telephone_mobile, p.email_1, p.email_2,
+           p.restrict_personal_information, p.restriction_reason, p.country_id, p.account_type, p.last_changed_date,
+           p.main_telephone_number, p.other_telephone_number
+    FROM public.parties p LEFT JOIN previous ON (original->>'party_id')::bigint = p.party_id
+), serialized AS (
+    SELECT row_to_json(r)::text AS row_text FROM reconstructed r
+)
+SELECT is((SELECT coalesce(jsonb_agg(row_text ORDER BY row_text), '[]'::jsonb) FROM serialized),
+          :'saved'::jsonb #> '{observed,rows,public.parties}', 'all surviving Party values and IDs are preserved');
+SELECT is((SELECT count(*) FROM pg_attribute WHERE attrelid = 'public.parties'::regclass AND NOT attisdropped
+           AND attname IN ('telephone_home','telephone_business','telephone_mobile')), 0::bigint,
+          'all three retired columns are absent');
+SELECT results_eq(
+    $actual$SELECT party_id, main_telephone_number::text, other_telephone_number::text
+            FROM public.parties WHERE party_id IN (-11802012, -11802011) ORDER BY party_id$actual$,
+    $expected$VALUES (-11802012::bigint, 'NEW-4'::text, 'NEW-5'::text),
+                     (-11802011::bigint, NULL::text, NULL::text)$expected$,
+    'control retains newer values and legacy-only row receives no backfill'
+);
+\else
+\if :cv_expanded
+SELECT plan(115);
+\else
+SELECT plan(106);
+\endif
 
 DO $fixture$
 BEGIN
@@ -54,7 +109,10 @@ SELECT is(
     ) ORDER BY attnum)
     FROM pg_attribute
     WHERE attrelid = 'public.parties'::regclass AND attnum > 0 AND NOT attisdropped),
-    '[["party_id","bigint",true],["organisation","boolean",false],["organisation_name","character varying(80)",false],["foreign_authority_reference","text",false],["surname","character varying(50)",false],["forenames","character varying(50)",false],["title","character varying(20)",false],["birth_date","date",false],["national_insurance_number","character varying(10)",false],["address_line_1","character varying(35)",true],["address_line_2","character varying(35)",false],["address_line_3","character varying(35)",false],["address_line_4","character varying(35)",false],["address_line_5","character varying(35)",false],["postcode","character varying(10)",false],["telephone_home","character varying(35)",false],["telephone_business","character varying(35)",false],["telephone_mobile","character varying(35)",false],["email_1","character varying(80)",false],["email_2","character varying(80)",false],["restrict_personal_information","boolean",true],["restriction_reason","text",false],["country_id","bigint",true],["account_type","t_party_account_type_enum",false],["last_changed_date","timestamp without time zone",false],["main_telephone_number","character varying(35)",false],["other_telephone_number","character varying(35)",false]]'::jsonb,
+    CASE WHEN :'cv_expanded'::boolean THEN
+    '[["party_id","bigint",true],["organisation","boolean",false],["organisation_name","character varying(80)",false],["foreign_authority_reference","text",false],["surname","character varying(50)",false],["forenames","character varying(50)",false],["title","character varying(20)",false],["birth_date","date",false],["national_insurance_number","character varying(10)",false],["address_line_1","character varying(35)",true],["address_line_2","character varying(35)",false],["address_line_3","character varying(35)",false],["address_line_4","character varying(35)",false],["address_line_5","character varying(35)",false],["postcode","character varying(10)",false],["telephone_home","character varying(35)",false],["telephone_business","character varying(35)",false],["telephone_mobile","character varying(35)",false],["email_1","character varying(80)",false],["email_2","character varying(80)",false],["restrict_personal_information","boolean",true],["restriction_reason","text",false],["country_id","bigint",true],["account_type","t_party_account_type_enum",false],["last_changed_date","timestamp without time zone",false],["main_telephone_number","character varying(35)",false],["other_telephone_number","character varying(35)",false]]'::jsonb
+    ELSE
+    '[["party_id","bigint",true],["organisation","boolean",false],["organisation_name","character varying(80)",false],["foreign_authority_reference","text",false],["surname","character varying(50)",false],["forenames","character varying(50)",false],["title","character varying(20)",false],["birth_date","date",false],["national_insurance_number","character varying(10)",false],["address_line_1","character varying(35)",true],["address_line_2","character varying(35)",false],["address_line_3","character varying(35)",false],["address_line_4","character varying(35)",false],["address_line_5","character varying(35)",false],["postcode","character varying(10)",false],["email_1","character varying(80)",false],["email_2","character varying(80)",false],["restrict_personal_information","boolean",true],["restriction_reason","text",false],["country_id","bigint",true],["account_type","t_party_account_type_enum",false],["last_changed_date","timestamp without time zone",false],["main_telephone_number","character varying(35)",false],["other_telephone_number","character varying(35)",false]]'::jsonb END,
     'exact ordered columns, physical types and nullability'
 );
 
@@ -83,10 +141,10 @@ SELECT is(
         'Address line 3',
         'Address line 4',
         'Address line 5',
-        'Postcode',
-        'Home telephone number',
-        'Business telephone number',
-        'Mobile telephone number',
+        'Postcode'
+    ]::text[] || CASE WHEN :'cv_expanded'::boolean
+        THEN ARRAY['Home telephone number','Business telephone number','Mobile telephone number']
+        ELSE ARRAY[]::text[] END || ARRAY[
         'Primary email address',
         'Secondary email address',
         'Whether access to the party''s personal information is restricted',
@@ -354,6 +412,7 @@ SELECT lives_ok(
     'postcode accepts NULL'
 );
 
+\if :cv_expanded
 SELECT lives_ok(
     $sql$UPDATE public.parties SET telephone_home = NULL
         WHERE party_id = (SELECT id FROM cv_subject)$sql$,
@@ -371,6 +430,7 @@ SELECT lives_ok(
         WHERE party_id = (SELECT id FROM cv_subject)$sql$,
     'telephone_mobile accepts NULL'
 );
+\endif
 
 SELECT lives_ok(
     $sql$UPDATE public.parties SET email_1 = NULL
@@ -552,6 +612,7 @@ SELECT throws_ok(
     '22001', NULL, 'postcode rejects 11 characters'
 );
 
+\if :cv_expanded
 SELECT lives_ok(
     $sql$UPDATE public.parties SET telephone_home = repeat('X', 35)
         WHERE party_id = (SELECT id FROM cv_subject)$sql$,
@@ -587,6 +648,7 @@ SELECT throws_ok(
         WHERE party_id = (SELECT id FROM cv_subject)$sql$,
     '22001', NULL, 'telephone_mobile rejects 36 characters'
 );
+\endif
 
 SELECT lives_ok(
     $sql$UPDATE public.parties SET email_1 = repeat('X', 80)
@@ -920,6 +982,28 @@ SELECT is(
      WHERE row_to_json(p)::text = c.original),
     1::bigint, 'the unrelated Party retains its identifier and every stored value'
 );
+
+-- Scenario: The publication helper still writes one Party at each table boundary.
+-- Setup: Select a uniquely resolving Country and pass distinct inputs.
+-- Expected: The returned Party has the exact contact projection for this registration.
+SELECT cjs_code AS call_code FROM public.countries GROUP BY cjs_code HAVING count(*) = 1
+ORDER BY cjs_code LIMIT 1 \gset
+CALL public.p_insert_parties(json_build_object('organisation',false,
+    'individual_details',json_build_object('surname','Synthetic publication'),
+    'address',json_build_object('address_line_1','Synthetic Road','cjs_code',:call_code),
+    'contact_details',json_build_object('main_telephone_number','01632960001','other_telephone_number','01632960002')),
+    'Respondent',NULL) \gset
+\if :cv_expanded
+SELECT is((SELECT ARRAY[telephone_home,telephone_business,telephone_mobile,
+                       main_telephone_number,other_telephone_number]::text[]
+           FROM public.parties WHERE party_id = :po_party_id),
+          ARRAY['01632960001',NULL,'01632960002',NULL,NULL]::text[], 'expanded table supports old writer');
+\else
+SELECT is((SELECT ARRAY[main_telephone_number,other_telephone_number]::text[]
+           FROM public.parties WHERE party_id = :po_party_id),
+          ARRAY['01632960001','01632960002'], 'final table supports switched writer');
+\endif
+\endif
 
 SELECT * FROM finish();
 ROLLBACK;
