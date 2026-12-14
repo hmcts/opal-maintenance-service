@@ -10,19 +10,24 @@
  * Date        Author        Ticket        Nature of Change
  * ----------  ------------  ------------  ----------------------------------------
  * 03/10/2026  Chris Larkin  PO-10654      Initial pgTAP test suite.
+ * 14/12/2026  Senna Semakula-Buuza  PO-11803  Cover additive telephone storage and predecessor preservation.
  */
+
+-- OPAL-DB-UPGRADE {"id":"parties.telephone_columns","candidate":"ddl/V1_73__add_parties_telephone_numbers.sql","scope":"both","data":"approved-synthetic","inputs":["src/main/resources/db/migration/ddl/V1_2__create_countries_table.sql","src/main/resources/db/migration/data/allEnvs/V1_5__insert_countries_reference_data.sql","src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_56__create_p_insert_parties_procedure.sql"],"contract":{"type":"data","objects":{"created":[],"replaced":[]},"preserve":{"rows":["public.countries"],"tables":["public.countries"],"routines":["public.p_insert_parties(json,public.t_party_account_type_enum)"],"enums":["public.t_party_account_type_enum"],"sequences":["public.party_id_seq","public.country_id_seq"]},"observe":{"rows":["public.parties"],"sequences":[]},"assertion":"parties.telephone_columns","custom":{"prepare":"src/dbUnitTest/upgradeCases/parties_telephone_columns_prepare.sql","verify":"src/dbUnitTest/upgradeCases/parties_telephone_columns_verify.sql"}}}
+-- Approved data scenario: PO-11803, approved 14 December 2026.
+-- Two predecessor Parties: distinct home/business/mobile values and an unrelated Party.
 
 -- PO-10654: V1_20__create_parties_table.sql
 -- Boundary applicability: fresh DB-01; direct PostgreSQL catalogue and behaviour.
--- Existing-state validation: Not run - user-approved initial-schema scope exception.
--- Initial delivery assumes no established affected account workflow; no upgrade path is claimed.
+-- V1_20 initial delivery had a fresh-only exception. PO-11803 also exercises registered upgrade.
+-- PO-11803 checks the coexisting publication contract in both fixed profiles.
 -- Expected literals were checked independently against promoted TDIA v162 and the approved plan.
 \set ON_ERROR_STOP on
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
 SET LOCAL search_path = public, pg_temp;
 SET LOCAL TIME ZONE 'UTC';
-SELECT plan(105);
+SELECT plan(114);
 
 DO $fixture$
 BEGIN
@@ -49,7 +54,7 @@ SELECT is(
     ) ORDER BY attnum)
     FROM pg_attribute
     WHERE attrelid = 'public.parties'::regclass AND attnum > 0 AND NOT attisdropped),
-    '[["party_id","bigint",true],["organisation","boolean",false],["organisation_name","character varying(80)",false],["foreign_authority_reference","text",false],["surname","character varying(50)",false],["forenames","character varying(50)",false],["title","character varying(20)",false],["birth_date","date",false],["national_insurance_number","character varying(10)",false],["address_line_1","character varying(35)",true],["address_line_2","character varying(35)",false],["address_line_3","character varying(35)",false],["address_line_4","character varying(35)",false],["address_line_5","character varying(35)",false],["postcode","character varying(10)",false],["telephone_home","character varying(35)",false],["telephone_business","character varying(35)",false],["telephone_mobile","character varying(35)",false],["email_1","character varying(80)",false],["email_2","character varying(80)",false],["restrict_personal_information","boolean",true],["restriction_reason","text",false],["country_id","bigint",true],["account_type","t_party_account_type_enum",false],["last_changed_date","timestamp without time zone",false]]'::jsonb,
+    '[["party_id","bigint",true],["organisation","boolean",false],["organisation_name","character varying(80)",false],["foreign_authority_reference","text",false],["surname","character varying(50)",false],["forenames","character varying(50)",false],["title","character varying(20)",false],["birth_date","date",false],["national_insurance_number","character varying(10)",false],["address_line_1","character varying(35)",true],["address_line_2","character varying(35)",false],["address_line_3","character varying(35)",false],["address_line_4","character varying(35)",false],["address_line_5","character varying(35)",false],["postcode","character varying(10)",false],["telephone_home","character varying(35)",false],["telephone_business","character varying(35)",false],["telephone_mobile","character varying(35)",false],["email_1","character varying(80)",false],["email_2","character varying(80)",false],["restrict_personal_information","boolean",true],["restriction_reason","text",false],["country_id","bigint",true],["account_type","t_party_account_type_enum",false],["last_changed_date","timestamp without time zone",false],["main_telephone_number","character varying(35)",false],["other_telephone_number","character varying(35)",false]]'::jsonb,
     'exact ordered columns, physical types and nullability'
 );
 
@@ -88,7 +93,9 @@ SELECT is(
         'Reason personal information is restricted; mandatory only when the restriction flag is selected',
         'Country where the party resides',
         'Account type boundary used to prevent cross-account party merging',
-        'Date the party was last changed'
+        'Date the party was last changed',
+        'Persist the explicitly mapped main telephone number.',
+        'Persist the explicitly mapped other telephone number.'
     ]::text[],
     'all column comments match the promoted TDIA verbatim'
 );
@@ -836,6 +843,82 @@ SELECT ok(
     (SELECT count(*) = 4 AND count(DISTINCT id) = 4 AND bool_and(id IS NOT NULL)
      FROM (SELECT id FROM cv_subject UNION ALL SELECT id FROM cv_created) generated),
     'all four inserted Parties have distinct non-null generated identifiers'
+);
+
+-- -----------------------------------------------------------------------------
+-- Scenario: Each new telephone field accepts NULL and exactly 35 characters.
+-- Setup: Use the existing subject and save the complete country-child Party as an unrelated control.
+-- Expected: Every update returns the exact stored value for the target ID.
+-- -----------------------------------------------------------------------------
+CREATE TEMP TABLE cv_phone_control AS
+SELECT p.party_id, row_to_json(p)::text AS original
+FROM public.parties p JOIN cv_created c ON c.id = p.party_id
+WHERE c.scenario = 'country-child';
+
+UPDATE public.parties SET main_telephone_number = 'initial main', other_telephone_number = 'initial other'
+WHERE party_id = (SELECT id FROM cv_subject);
+
+WITH changed AS (
+    UPDATE public.parties SET main_telephone_number = NULL
+    WHERE party_id = (SELECT id FROM cv_subject)
+    RETURNING main_telephone_number
+)
+SELECT is((SELECT array_agg(main_telephone_number::text) FROM changed), ARRAY[NULL::text],
+          'main_telephone_number accepts explicit NULL');
+
+WITH changed AS (
+    UPDATE public.parties SET main_telephone_number = repeat('M', 35)
+    WHERE party_id = (SELECT id FROM cv_subject)
+    RETURNING main_telephone_number
+)
+SELECT is((SELECT array_agg(main_telephone_number::text) FROM changed), ARRAY[repeat('M', 35)],
+          'main_telephone_number stores all 35 characters');
+
+WITH changed AS (
+    UPDATE public.parties SET other_telephone_number = NULL
+    WHERE party_id = (SELECT id FROM cv_subject)
+    RETURNING other_telephone_number
+)
+SELECT is((SELECT array_agg(other_telephone_number::text) FROM changed), ARRAY[NULL::text],
+          'other_telephone_number accepts explicit NULL');
+
+WITH changed AS (
+    UPDATE public.parties SET other_telephone_number = repeat('O', 35)
+    WHERE party_id = (SELECT id FROM cv_subject)
+    RETURNING other_telephone_number
+)
+SELECT is((SELECT array_agg(other_telephone_number::text) FROM changed), ARRAY[repeat('O', 35)],
+          'other_telephone_number stores all 35 characters');
+
+-- -----------------------------------------------------------------------------
+-- Scenario: Reject overlength numbers without changing either Party.
+-- Setup: The subject now has two different 35-character values and the control snapshot predates all writes.
+-- Expected: Each 36-character assignment raises 22001 and preserves both values and the unrelated row.
+-- -----------------------------------------------------------------------------
+SELECT throws_ok(
+    $sql$UPDATE public.parties SET main_telephone_number = repeat('X', 36)
+         WHERE party_id = (SELECT id FROM cv_subject)$sql$,
+    '22001', NULL, 'main_telephone_number rejects 36 characters'
+);
+SELECT is(
+    (SELECT ARRAY[main_telephone_number::text, other_telephone_number::text]
+     FROM public.parties WHERE party_id = (SELECT id FROM cv_subject)),
+    ARRAY[repeat('M', 35), repeat('O', 35)], 'rejected main_telephone_number preserves both values'
+);
+SELECT throws_ok(
+    $sql$UPDATE public.parties SET other_telephone_number = repeat('X', 36)
+         WHERE party_id = (SELECT id FROM cv_subject)$sql$,
+    '22001', NULL, 'other_telephone_number rejects 36 characters'
+);
+SELECT is(
+    (SELECT ARRAY[main_telephone_number::text, other_telephone_number::text]
+     FROM public.parties WHERE party_id = (SELECT id FROM cv_subject)),
+    ARRAY[repeat('M', 35), repeat('O', 35)], 'rejected other_telephone_number preserves both values'
+);
+SELECT is(
+    (SELECT count(*) FROM public.parties p JOIN cv_phone_control c USING (party_id)
+     WHERE row_to_json(p)::text = c.original),
+    1::bigint, 'the unrelated Party retains its identifier and every stored value'
 );
 
 SELECT * FROM finish();
