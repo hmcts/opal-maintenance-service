@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import uk.gov.hmcts.opal.common.launchdarkly.FeatureToggle;
 import uk.gov.hmcts.opal.dto.VersionedResponse;
 import uk.gov.hmcts.opal.generated.http.api.DraftCasefileApi;
 import uk.gov.hmcts.opal.generated.model.DraftCasefileAddRequest;
@@ -25,9 +26,13 @@ import java.util.List;
 @Slf4j(topic = "opal.DraftCasefileApiController")
 public class DraftCasefileApiController implements DraftCasefileApi {
 
+    private static final String RELEASE_FLAG = "release-1c-rm-create-case-files";
+    private static final String RELEASE_DEFAULT = "launchdarkly.default-flag-values." + RELEASE_FLAG;
+
     private final DraftCasefileService service;
 
     @Override
+    @FeatureToggle(feature = RELEASE_FLAG, defaultValueProperty = RELEASE_DEFAULT)
     @OpenApiRequest("DraftCasefileAddRequest")
     public ResponseEntity<DraftCasefileAddResponse> addDraftCasefile(DraftCasefileAddRequest request) {
         log.debug(":POST:addDraftCasefile: businessUnitId={}", request.getBusinessUnitId());
@@ -38,6 +43,7 @@ public class DraftCasefileApiController implements DraftCasefileApi {
     }
 
     @Override
+    @FeatureToggle(feature = RELEASE_FLAG, defaultValueProperty = RELEASE_DEFAULT)
     @OpenApiRequest("DraftCasefileReplaceRequest")
     public ResponseEntity<DraftCasefileGetResponse> replaceDraftCasefile(
         Long id, String ifMatch, DraftCasefileReplaceRequest request
@@ -48,6 +54,7 @@ public class DraftCasefileApiController implements DraftCasefileApi {
     }
 
     @Override
+    @FeatureToggle(feature = RELEASE_FLAG, defaultValueProperty = RELEASE_DEFAULT)
     @OpenApiRequest("DraftCasefileUpdateRequest")
     public ResponseEntity<DraftCasefileGetResponse> updateDraftCasefile(
         Long id, String ifMatch, DraftCasefileUpdateRequest request
@@ -58,6 +65,7 @@ public class DraftCasefileApiController implements DraftCasefileApi {
     }
 
     @Override
+    @FeatureToggle(feature = RELEASE_FLAG, defaultValueProperty = RELEASE_DEFAULT)
     public ResponseEntity<DraftCasefileGetResponse> getDraftCasefile(Long id) {
         log.debug(":GET:getDraftCasefile: draftCasefileId={}", id);
         VersionedResponse<DraftCasefileGetResponse> versionedResponse = service.getDraftCasefile(id);
@@ -65,6 +73,7 @@ public class DraftCasefileApiController implements DraftCasefileApi {
     }
 
     @Override
+    @FeatureToggle(feature = RELEASE_FLAG, defaultValueProperty = RELEASE_DEFAULT)
     public ResponseEntity<DraftCasefileListResponse> getDraftCasefiles(
         Short businessUnitId, String submittedBy, String notSubmittedBy,
         List<DraftCasefileLifecycleStatus> casefileStatus, LocalDate casefileStatusFromDate,
