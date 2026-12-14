@@ -525,11 +525,6 @@ tasks.named("check") {
   dependsOn(tasks.named("integration"))
 }
 
-tasks.named('test', Test) {
-  // Schema tests retain compiled OpenAPI bundles; bound their lifetime without increasing the worker heap.
-  forkEvery = 10
-}
-
 jacocoTestReport.dependsOn check
 jacocoTestCoverageVerification.dependsOn jacocoTestReport
 

@@ -6,6 +6,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.AbstractResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.http.HttpStatus;
@@ -19,9 +20,12 @@ import uk.gov.hmcts.opal.generated.model.DraftCasefileAddResponse;
 import uk.gov.hmcts.opal.generated.model.IndividualDetails;
 
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -328,6 +332,40 @@ class OpenApiSchemaValidatorTest {
         assertThatThrownBy(() -> direct.validate("TestRequest",
             "{\"organisation\":true,\"name\":\"\"}".getBytes(StandardCharsets.UTF_8)))
             .isInstanceOf(OpalApiException.class);
+    }
+
+    @Test
+    void readsTheBundleOnceWhenCompilingMultipleComponentsAndTheirReferences() throws IOException {
+        var reads = new AtomicInteger();
+        byte[] document = """
+            openapi: 3.1.1
+            info: {title: Synthetic test, version: '1'}
+            paths: {}
+            components:
+              schemas:
+                First: {$ref: '#/components/schemas/Name'}
+                Second: {type: array, items: {$ref: '#/components/schemas/Name'}}
+                Name: {type: string, minLength: 1}
+            """.getBytes(StandardCharsets.UTF_8);
+        Resource bundle = new AbstractResource() {
+            @Override
+            public String getDescription() {
+                return "Synthetic in-memory OpenAPI bundle";
+            }
+
+            @Override
+            public InputStream getInputStream() {
+                reads.incrementAndGet();
+                return new ByteArrayInputStream(document);
+            }
+        };
+
+        var direct = new OpenApiSchemaValidator(new Resource[]{bundle});
+        direct.validate("First", "\"Synthetic\"".getBytes(StandardCharsets.UTF_8));
+        direct.validate("Second", "[\"Synthetic\"]".getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> direct.validate("First", "\"\"".getBytes(StandardCharsets.UTF_8)))
+            .isInstanceOf(OpalApiException.class);
+        assertThat(reads.get()).as("one parsed bundle shared by every compiled component").isEqualTo(1);
     }
 
     @Test
