@@ -13,7 +13,6 @@
  * 16/10/2026  Frankie Moran  PO-10647      Initial pgTAP test suite.
  * 14/12/2026  Senna Semakula-Buuza  PO-11803  Expect empty additive columns on the current schema.
  * 14/12/2026  Senna Semakula-Buuza  PO-11802  Verify the same-named telephone destinations.
- * 14/12/2026  Senna Semakula-Buuza  PO-11803  Check the surviving row shape after removal.
  */
 -- OPAL-DB-UPGRADE {"id":"p_insert_parties.create","candidate":"ddl/V1_56__create_p_insert_parties_procedure.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"routine","identity":"public.p_insert_parties(json,public.t_party_account_type_enum)"}],"replaced":[]},"preserve":{"rows":["public.parties","public.countries"],"tables":["public.parties","public.countries"],"routines":[],"enums":["public.t_party_account_type_enum"],"sequences":["public.party_id_seq","public.country_id_seq"]},"assertion":"parties.create"}}
 -- OPAL-DB-UPGRADE {"id":"p_insert_parties.telephone_switch","candidate":"ddl/V1_75__update_p_insert_parties_telephone_columns.sql","scope":"both","data":"approved-synthetic","inputs":["src/main/resources/db/migration/ddl/V1_2__create_countries_table.sql","src/main/resources/db/migration/data/allEnvs/V1_5__insert_countries_reference_data.sql","src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_56__create_p_insert_parties_procedure.sql","src/main/resources/db/migration/ddl/V1_74__add_parties_telephone_numbers.sql"],"contract":{"type":"replacement","objects":{"created":[],"replaced":[{"kind":"routine","identity":"public.p_insert_parties(json,public.t_party_account_type_enum)"}]},"preserve":{"rows":["public.parties","public.countries"],"tables":["public.parties","public.countries"],"routines":[],"enums":["public.t_party_account_type_enum"],"sequences":["public.party_id_seq","public.country_id_seq"]},"assertion":"parties.telephone_switch","custom":{"prepare":"src/dbUnitTest/upgradeCases/p_insert_parties_telephone_switch_prepare.sql"}}}
@@ -585,11 +584,6 @@ SET expected = expected || jsonb_build_object(
         'telephone_home', NULL, 'telephone_business', NULL, 'telephone_mobile', NULL)
 WHERE :'opal_assertion_group' IN ('parties.current', 'parties.telephone_switch')
   AND expected IS NOT NULL;
-
--- Only the switch candidate retains the five-column schema with the new writer.
-UPDATE pp_cases
-SET expected = expected - ARRAY['telephone_home', 'telephone_business', 'telephone_mobile']
-WHERE :'opal_assertion_group' = 'parties.current' AND expected IS NOT NULL;
 
 SELECT plan(14 + 4*(SELECT COUNT(*)::INTEGER FROM pp_cases));
 SELECT ok((SELECT prokind='p' FROM pg_proc WHERE oid=
