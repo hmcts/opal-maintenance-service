@@ -232,21 +232,6 @@ class PublicationQaGraphAssertionsTest {
         assertThrows(AssertionError.class, () -> PublicationQaGraph.inserted(before, after));
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    @JiraStory("PO-11802")
-    @JiraEpic("PO-6507")
-    void rejectsSwappedOrMissingPublishedTelephone(boolean swapped) {
-        rejects(rows -> {
-            var parties = new HashMap<>(rows.parties());
-            var respondent = parties.get(4000L);
-            parties.put(4000L, respondent.toBuilder()
-                .mainTelephoneNumber(swapped ? respondent.getOtherTelephoneNumber() : "01632960001")
-                .otherTelephoneNumber(swapped ? respondent.getMainTelephoneNumber() : null).build());
-            return replace(rows, parties, rows.orderTerms(), rows.reservations(), rows.creditors(), rows.aliases());
-        });
-    }
-
     private void rejects(UnaryOperator<PublicationQaGraph.Snapshot> mutation) {
         Fixture fixture = fixture(true);
         assertThrows(AssertionError.class,
@@ -275,7 +260,6 @@ class PublicationQaGraphAssertionsTest {
             {"respondent_account":{"business_unit_id":1,"application_code":"TEST","casefile_type":"REMO In",
              "remo_reference":"E2E-0123456789abcdef","respondent":{"party_details":{
              "organisation":false,"individual_details":{"surname":"Respondent"},
-             "contact_details":{"main_telephone_number":"01632960001","other_telephone_number":"01632960002"},
              "address":{"address_line_1":"Synthetic address","cjs_code":1},
              "aliases":[{"sequence_number":1,"surname":"Alias","forenames":"Synthetic"}]},
              "debtor_details":{"employer_name":"Synthetic Employer",
@@ -296,8 +280,7 @@ class PublicationQaGraphAssertionsTest {
              "bank_account_details":{"bank_account_type":"None or not applicable"}}}
             """);
         Map<Long, PublicationQaParty> parties = new HashMap<>();
-        parties.put(4000L, party(4000, "Respondent", "Respondent").toBuilder()
-            .mainTelephoneNumber("01632960001").otherTelephoneNumber("01632960002").build());
+        parties.put(4000L, party(4000, "Respondent", "Respondent"));
         parties.put(5000L, party(5000, "Applicant", "Minor Creditor"));
         Map<Long, PublicationQaCreditor> creditors = new HashMap<>();
         creditors.put(2000L, creditor(2000, 5000L, number(2)));

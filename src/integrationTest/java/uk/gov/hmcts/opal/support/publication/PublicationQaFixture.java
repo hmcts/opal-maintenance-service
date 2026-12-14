@@ -335,8 +335,7 @@ public final class PublicationQaFixture {
         party.putArray("aliases").addObject().put("sequence_number", 1)
             .put("forenames", "Synthetic alias").put("surname", role);
         party.putObject("contact_details").put("primary_email_address", "qa@example.com")
-            .put("main_telephone_number", "01632960001")
-            .put("other_telephone_number", "01632960002");
+            .put("main_telephone_number", "02000000002");
     }
 
     private ObjectNode address(String firstLine) {
