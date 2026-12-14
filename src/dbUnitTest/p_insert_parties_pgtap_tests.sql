@@ -12,14 +12,17 @@
  * ----------  -------------  ------------  ----------------------------------------
  * 16/10/2026  Frankie Moran  PO-10647      Initial pgTAP test suite.
  * 14/12/2026  Senna Semakula-Buuza  PO-11803  Expect empty additive columns on the current schema.
+ * 14/12/2026  Senna Semakula-Buuza  PO-11802  Verify the same-named telephone destinations.
  */
 -- OPAL-DB-UPGRADE {"id":"p_insert_parties.create","candidate":"ddl/V1_56__create_p_insert_parties_procedure.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"routine","identity":"public.p_insert_parties(json,public.t_party_account_type_enum)"}],"replaced":[]},"preserve":{"rows":["public.parties","public.countries"],"tables":["public.parties","public.countries"],"routines":[],"enums":["public.t_party_account_type_enum"],"sequences":["public.party_id_seq","public.country_id_seq"]},"assertion":"parties.create"}}
+-- OPAL-DB-UPGRADE {"id":"p_insert_parties.telephone_switch","candidate":"ddl/V1_75__update_p_insert_parties_telephone_columns.sql","scope":"both","data":"approved-synthetic","inputs":["src/main/resources/db/migration/ddl/V1_2__create_countries_table.sql","src/main/resources/db/migration/data/allEnvs/V1_5__insert_countries_reference_data.sql","src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_56__create_p_insert_parties_procedure.sql","src/main/resources/db/migration/ddl/V1_74__add_parties_telephone_numbers.sql"],"contract":{"type":"replacement","objects":{"created":[],"replaced":[{"kind":"routine","identity":"public.p_insert_parties(json,public.t_party_account_type_enum)"}]},"preserve":{"rows":["public.parties","public.countries"],"tables":["public.parties","public.countries"],"routines":[],"enums":["public.t_party_account_type_enum"],"sequences":["public.party_id_seq","public.country_id_seq"]},"assertion":"parties.telephone_switch","custom":{"prepare":"src/dbUnitTest/upgradeCases/p_insert_parties_telephone_switch_prepare.sql"}}}
+-- Approved data scenario: PO-11802 switch, 14 December 2026. One V1_56-published Party and one unrelated control.
 \set ON_ERROR_STOP 1
 \if :{?opal_assertion_group}
 \else
     \set opal_assertion_group parties.current
 \endif
-SELECT :'opal_assertion_group' IN ('parties.current','parties.create') AS pp_valid_group \gset
+SELECT :'opal_assertion_group' IN ('parties.current','parties.create','parties.telephone_switch') AS pp_valid_group \gset
 \if :pp_valid_group
 \else
     DO $group$ BEGIN RAISE EXCEPTION 'Unknown Parties assertion group'; END; $group$;
@@ -336,7 +339,7 @@ WHERE b.label='person-base';
 -- -----------------------------------------------------------------------------
 -- Scenario: Map Main/Other independently for both branches and both account types.
 -- Setup: Main only, Other only, both and neither use distinct untrimmed accepted text.
--- Expected: Home/mobile follow their input; business stays NULL without fallback.
+-- Expected: Assert both destinations in the complete row shape for this writer boundary.
 -- -----------------------------------------------------------------------------
 INSERT INTO pp_cases(label,payload,account,expected)
 SELECT b.label||':telephones:'||v.label||':'||a.account,
@@ -572,9 +575,15 @@ $cases$;
 -- Setup: Inspect exact IN identity, ordered IN/OUT arguments, defaults, comment and UTF-8.
 -- Expected: Six catalogue assertions, four per case and eight rollback/cleanup assertions.
 -- -----------------------------------------------------------------------------
+-- The independently populated fixture keys above express the V1_56 mapping.
+-- Translate only the expected record. The actual row is always compared in full.
 UPDATE pp_cases
-SET expected = expected || '{"main_telephone_number":null,"other_telephone_number":null}'::jsonb
-WHERE :'opal_assertion_group' = 'parties.current' AND expected IS NOT NULL;
+SET expected = expected || jsonb_build_object(
+        'main_telephone_number', expected->'telephone_home',
+        'other_telephone_number', expected->'telephone_mobile',
+        'telephone_home', NULL, 'telephone_business', NULL, 'telephone_mobile', NULL)
+WHERE :'opal_assertion_group' IN ('parties.current', 'parties.telephone_switch')
+  AND expected IS NOT NULL;
 
 SELECT plan(14 + 4*(SELECT COUNT(*)::INTEGER FROM pp_cases));
 SELECT ok((SELECT prokind='p' FROM pg_proc WHERE oid=
