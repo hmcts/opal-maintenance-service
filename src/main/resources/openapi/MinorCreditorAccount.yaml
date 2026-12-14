@@ -1,7 +1,7 @@
 openapi: 3.1.1
 
 info:
-  description: Opal Maintenance Service - Minor Creditor account reads
+  description: Opal Maintenance Service - Minor Creditor accounts
   version: v0.0.1
   title: Opal Maintenance Service
 
@@ -145,6 +145,95 @@ paths:
               schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
 
   /minor-creditor-accounts/{creditorAccountId}:
+    patch:
+      tags: [MinorCreditorAccount]
+      operationId: updateMinorCreditorAccount
+      summary: Updates the complete authorised Minor Creditor form
+      description: >-
+        Requires Account Maintenance in the stored owning Business Unit and
+        release-1c-rm-account-details. Names/type, address and submitted banking
+        save atomically with amendments and the governing creditor version.
+        Null clears optional text; empty strings and omitted editable fields are
+        invalid. Banking omitted from a withheld form is preserved. Bank-view
+        permission controls response content, not authority to amend banking.
+        Applicant-associated accounts cannot change individual/organisation type.
+        An effective no-change save retains the version, timestamps and history.
+      security:
+        - MinorCreditorAccountBearerAuth: []
+      parameters:
+        - name: creditorAccountId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+        - name: If-Match
+          in: header
+          required: true
+          schema: {type: string, pattern: '^"[0-9]+"$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateRequest'}
+      responses:
+        '200':
+          description: Saved authorised form, or unchanged form with its existing version
+          headers:
+            ETag:
+              description: Quoted governing creditor account version
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetailsResponse'}
+        '400':
+          description: Invalid request, identity, version header or prohibited type conversion
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '403':
+          description: Account Maintenance is absent in the stored owning Business Unit
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '404':
+          description: Minor Creditor account not found or Feature Disabled
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '406':
+          description: Unsupported response media type
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '408':
+          description: Database operation timed out
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '409':
+          description: Governing creditor account version is stale or changed concurrently
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '415':
+          description: Unsupported request media type
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '500':
+          description: Account update or amendment recording failed safely
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '503':
+          description: Database unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
     get:
       tags: [MinorCreditorAccount]
       operationId: getMinorCreditorAccount
@@ -221,6 +310,234 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    UpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [minor_creditor_details]
+      properties:
+        minor_creditor_details: {$ref: '#/components/schemas/UpdateDetails'}
+
+    UpdateDetails:
+      type: object
+      additionalProperties: false
+      required: [party_id, party_details, address_details]
+      properties:
+        party_id: {type: string, pattern: '^[1-9][0-9]*$', maxLength: 19}
+        party_details: {$ref: '#/components/schemas/UpdatePartyDetails'}
+        address_details: {$ref: '#/components/schemas/UpdateAddress'}
+        bank_account_details:
+          $ref: '#/components/schemas/UpdateBankAccount'
+          description: Omit only when banking was withheld; omission preserves all stored banking.
+
+    UpdatePartyDetails:
+      type: object
+      additionalProperties: false
+      required: [organisation, individual_details, organisation_details]
+      properties:
+        organisation: {type: boolean}
+        individual_details:
+          $ref: '#/components/schemas/UpdateIndividual'
+          x-required-nullable: true
+        organisation_details:
+          $ref: '#/components/schemas/UpdateOrganisation'
+          x-required-nullable: true
+      allOf:
+        - if:
+            properties:
+              organisation: {const: false}
+            required: [organisation]
+          then:
+            properties:
+              individual_details: {type: object}
+              organisation_details: {type: 'null'}
+        - if:
+            properties:
+              organisation: {const: true}
+            required: [organisation]
+          then:
+            properties:
+              individual_details: {type: 'null'}
+              organisation_details: {type: object}
+
+    UpdateIndividual:
+      type: [object, 'null']
+      additionalProperties: false
+      required: [title, forenames, surname]
+      properties:
+        title:
+          type: [string, 'null']
+          pattern: '^[^\x00]*$'
+          x-required-nullable: true
+          x-code-point-length: true
+          minLength: 1
+          maxLength: 20
+        forenames:
+          type: string
+          pattern: '^(?![\s\S]*\x00)[\s\S]*\S[\s\S]*$'
+          x-code-point-length: true
+          maxLength: 40
+        surname:
+          type: string
+          pattern: '^(?![\s\S]*\x00)[\s\S]*\S[\s\S]*$'
+          x-code-point-length: true
+          maxLength: 40
+
+    UpdateOrganisation:
+      type: [object, 'null']
+      additionalProperties: false
+      required: [organisation_name]
+      properties:
+        organisation_name:
+          type: string
+          pattern: '^(?![\s\S]*\x00)[\s\S]*\S[\s\S]*$'
+          x-code-point-length: true
+          maxLength: 40
+
+    UpdateAddress:
+      type: object
+      additionalProperties: false
+      required: [address_line_1, address_line_2, address_line_3, address_line_4, address_line_5, postcode, country_id]
+      properties:
+        address_line_1:
+          type: string
+          pattern: '^(?![\s\S]*\x00)[\s\S]*\S[\s\S]*$'
+          x-code-point-length: true
+          maxLength: 35
+        address_line_2:
+          type: [string, 'null']
+          pattern: '^[^\x00]*$'
+          x-required-nullable: true
+          x-code-point-length: true
+          minLength: 1
+          maxLength: 30
+        address_line_3:
+          type: [string, 'null']
+          pattern: '^[^\x00]*$'
+          x-required-nullable: true
+          x-code-point-length: true
+          minLength: 1
+          maxLength: 30
+        address_line_4:
+          type: [string, 'null']
+          pattern: '^[^\x00]*$'
+          x-required-nullable: true
+          x-code-point-length: true
+          minLength: 1
+          maxLength: 30
+        address_line_5:
+          type: [string, 'null']
+          pattern: '^[^\x00]*$'
+          x-required-nullable: true
+          x-code-point-length: true
+          minLength: 1
+          maxLength: 30
+        postcode:
+          type: [string, 'null']
+          pattern: '^[^\x00]*$'
+          x-required-nullable: true
+          x-code-point-length: true
+          minLength: 1
+          maxLength: 10
+        country_id: {type: string, pattern: '^[1-9][0-9]*$', maxLength: 19}
+
+    UpdateBankAccount:
+      type: object
+      additionalProperties: false
+      required: [bank_account_type, uk_bank_details, non_uk_bank_details]
+      properties:
+        bank_account_type:
+          type: string
+          enum: [UK Bank, Non-UK Bank, None or not applicable]
+        uk_bank_details:
+          $ref: '#/components/schemas/UpdateUkBank'
+          x-required-nullable: true
+        non_uk_bank_details:
+          $ref: '#/components/schemas/UpdateNonUkBank'
+          x-required-nullable: true
+      allOf:
+        - if:
+            properties:
+              bank_account_type: {const: UK Bank}
+            required: [bank_account_type]
+          then:
+            properties:
+              uk_bank_details: {type: object}
+              non_uk_bank_details: {type: 'null'}
+        - if:
+            properties:
+              bank_account_type: {const: Non-UK Bank}
+            required: [bank_account_type]
+          then:
+            properties:
+              uk_bank_details: {type: 'null'}
+              non_uk_bank_details: {type: object}
+        - if:
+            properties:
+              bank_account_type: {const: None or not applicable}
+            required: [bank_account_type]
+          then:
+            properties:
+              uk_bank_details: {type: 'null'}
+              non_uk_bank_details: {type: 'null'}
+
+    UpdateUkBank:
+      type: [object, 'null']
+      additionalProperties: false
+      required: [account_name, sort_code, account_number, payment_reference]
+      properties:
+        account_name:
+          type: string
+          pattern: '^(?![\s\S]*\x00)[\s\S]*\S[\s\S]*$'
+          x-code-point-length: true
+          maxLength: 18
+        sort_code: {type: string, pattern: '^([0-9]{6}|[0-9]{2}-[0-9]{2}-[0-9]{2})$'}
+        account_number: {type: string, pattern: '^[0-9]{6,8}$'}
+        payment_reference:
+          type: string
+          pattern: '^(?![\s\S]*\x00)[\s\S]*\S[\s\S]*$'
+          x-code-point-length: true
+          maxLength: 18
+
+    UpdateNonUkBank:
+      type: [object, 'null']
+      additionalProperties: false
+      required: [account_name, payment_reference, bic_or_swift_code, iban, bank_name, branch_code_or_sort_code,
+                 account_number]
+      properties:
+        account_name:
+          type: string
+          pattern: '^(?![\s\S]*\x00)[\s\S]*\S[\s\S]*$'
+          x-code-point-length: true
+          maxLength: 18
+        payment_reference:
+          type: string
+          pattern: '^(?![\s\S]*\x00)[\s\S]*\S[\s\S]*$'
+          x-code-point-length: true
+          maxLength: 18
+        bic_or_swift_code:
+          type: [string, 'null']
+          x-required-nullable: true
+          pattern: '^[A-Za-z0-9]{8,11}$'
+        iban:
+          type: [string, 'null']
+          x-required-nullable: true
+          pattern: '^[A-Za-z0-9]{1,34}$'
+        bank_name:
+          type: [string, 'null']
+          pattern: '^[^\x00]*$'
+          x-required-nullable: true
+          x-code-point-length: true
+          minLength: 1
+          maxLength: 100
+        branch_code_or_sort_code:
+          type: [string, 'null']
+          x-required-nullable: true
+          pattern: '^[0-9]{1,12}$'
+        account_number:
+          type: [string, 'null']
+          x-required-nullable: true
+          pattern: '^[0-9]{1,20}$'
+
     HeaderResponse:
       type: object
       additionalProperties: false

@@ -9,6 +9,7 @@
  * ----------  --------  --------  ----------------------------------------
  * 30/11/2026  tonymort  PO-11786  Initial provisional audit provider test coverage.
  * 03/12/2026  tonymort  PO-11801  Cover case-information business items and removals.
+ * 14/12/2026  tonymort  PO-11792  Cover creditor banking items, failures and removals.
  */
 
 \set ON_ERROR_STOP 1
@@ -68,7 +69,7 @@ VALUES (930101, 930001, 930011, 'Respondent'), (930102, 930002, 930012, 'Respond
 INSERT INTO public.aliases (alias_id, party_id, sequence_number, forenames, surname)
 VALUES (930501, 930011, 1, 'Daniel James', 'Taylor');
 
-SELECT plan(37);
+SELECT plan(51);
 
 -- -----------------------------------------------------------------------------
 -- Scenario: Several saved business items create independent, immutable amendments.
@@ -243,8 +244,100 @@ CALL public.p_audit_finalise(930001, 'respondent_accounts', 31003::smallint, 'ca
 SELECT is((SELECT count(*)::integer FROM public.amendments WHERE field_code>=54),4,
     'equivalent NULL and legacy empty optional text produce no further history');
 ROLLBACK TO SAVEPOINT case_information;
+
+-- -----------------------------------------------------------------------------
+-- Scenario: Minor Creditor banking changes create separate account-owned amendments.
+-- Setup: An individual creditor changes from no banking to UK, then non-UK banking.
+-- Expected: No-change is empty; bank type and each bank field have distinct codes.
+-- -----------------------------------------------------------------------------
+INSERT INTO public.parties
+    (party_id,organisation,title,forenames,surname,address_line_1,country_id,restrict_personal_information,account_type)
+VALUES (957101,false,'Ms','Sarah Louise','Bennett','24 Willow Road',930021,false,'Minor Creditor');
+INSERT INTO public.creditor_accounts
+    (creditor_account_id,business_unit_id,account_number,creditor_account_type,minor_creditor_party_id,
+     from_suspense,hold_payout,pay_by_bacs,version_number)
+VALUES (957001,31003,'TEST-P11792-1','MN',957101,false,false,false,7);
+CALL public.p_audit_initialise(957001,'creditor_accounts');
+CALL public.p_audit_finalise(957001,'creditor_accounts',31003::smallint,'caseworker-792','ACCOUNT_DETAILS');
+SELECT is((SELECT count(*) FROM public.amendments WHERE associated_record_type='creditor_accounts'),0::bigint,
+    'unchanged creditor data creates no amendments');
+CALL public.p_audit_initialise(957001,'creditor_accounts');
+UPDATE public.creditor_accounts SET bank_account_name='Sarah Bennett',bank_sort_code='112233',
+    bank_account_number='12345678',bank_account_reference='MAINTENANCE',pay_by_bacs=true
+    WHERE creditor_account_id=957001;
+CALL public.p_audit_finalise(957001,'creditor_accounts',31003::smallint,'caseworker-792','ACCOUNT_DETAILS');
+SELECT results_eq($$SELECT field_code::integer FROM public.amendments
+    WHERE associated_record_type='creditor_accounts' ORDER BY field_code$$,
+    $$VALUES (42),(43),(44),(45),(46)$$,'UK bank type and four UK items are separately audited');
+SELECT ok((SELECT bool_and(business_unit_id=31003 AND associated_record_id='957001'
+    AND amended_by='caseworker-792' AND function_code='ACCOUNT_DETAILS'
+    AND amended_date BETWEEN (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') AND (clock_timestamp() AT TIME ZONE 'UTC'))
+    FROM public.amendments WHERE associated_record_type='creditor_accounts'),
+    'creditor audit records stored ownership, authenticated actor, function and server UTC time');
+SELECT ok(to_regclass('pg_temp.temp_creditor_account_amendment_list') IS NULL,
+    'successful creditor finalisation drops its snapshot');
+CALL public.p_audit_initialise(957001,'creditor_accounts');
+UPDATE public.creditor_accounts SET pay_by_bacs=false WHERE creditor_account_id=957001;
+UPDATE public.parties SET organisation=NULL WHERE party_id=957101;
+CALL public.p_audit_finalise(957001,'creditor_accounts',31003::smallint,'caseworker-792','ACCOUNT_DETAILS');
+SELECT is((SELECT count(*) FROM public.amendments WHERE associated_record_type='creditor_accounts'),5::bigint,
+    'payment method and equivalent organisation indicator changes add no history');
+DELETE FROM public.amendments WHERE associated_record_type='creditor_accounts';
+CALL public.p_audit_initialise(957001,'creditor_accounts');
+UPDATE public.creditor_accounts SET bank_account_name=NULL,bank_sort_code=NULL,bank_account_number=NULL,
+    bank_account_reference=NULL,non_uk_bank_detail='{"account_name":"Sarah Bennett","bic_or_swift_code":"ABCDEFGH",'
+    '"iban":"FR761234567890","payment_reference":"SUPPORT","bank_name":"Banque Exemple",'
+    '"branch_code_or_sort_code":"1234","account_number":"123456789012"}' WHERE creditor_account_id=957001;
+CALL public.p_audit_finalise(957001,'creditor_accounts',31003::smallint,'caseworker-792','ACCOUNT_DETAILS');
+SELECT results_eq($$SELECT field_code::integer FROM public.amendments
+    WHERE associated_record_type='creditor_accounts' ORDER BY field_code$$,
+    $$VALUES (42),(43),(44),(45),(46),(47),(48),(49),(50),(51),(52),(53)$$,
+    'a branch transition records UK removals and each non-UK property separately');
+SELECT results_eq($$SELECT old_value,new_value FROM public.amendments WHERE associated_record_type='creditor_accounts'
+    AND field_code=49$$,$$VALUES (NULL::text,'FR761234567890'::text)$$,'IBAN is one addition, not a whole JSON value');
+
+-- -----------------------------------------------------------------------------
+-- Scenario: Missing mapping fails atomically while the caller owns rollback.
+-- Setup: Capture, remove a required catalogue mapping and change the account number.
+-- Expected: Original SQLSTATE, no partial amendments and the before-image retained.
+-- -----------------------------------------------------------------------------
+SAVEPOINT creditor_mapping_failure;
+CALL public.p_audit_initialise(957001,'creditor_accounts');
+UPDATE public.amendment_fields SET data_item='Unmapped synthetic item' WHERE field_code=53;
+UPDATE public.creditor_accounts SET non_uk_bank_detail=jsonb_set(non_uk_bank_detail::jsonb,'{account_number}',
+    '"234567890123"'::jsonb)::json WHERE creditor_account_id=957001;
+SELECT throws_ok($$CALL public.p_audit_finalise(957001,'creditor_accounts',31003::smallint,
+    'caseworker-792','ACCOUNT_DETAILS')$$,'P0001',NULL,'unmapped creditor amendment fails');
+SELECT is((SELECT count(*) FROM public.amendments WHERE associated_record_type='creditor_accounts'),12::bigint,
+    'failed finalisation writes no partial amendment');
+SELECT ok(to_regclass('pg_temp.temp_creditor_account_amendment_list') IS NOT NULL,
+    'failed finalisation leaves its captured state for caller rollback');
+ROLLBACK TO SAVEPOINT creditor_mapping_failure;
+CALL public.p_audit_initialise(957001,'creditor_accounts');
+UPDATE public.parties SET country_id=930022 WHERE party_id=957101;
+CALL public.p_audit_finalise(957001,'creditor_accounts',31003::smallint,'caseworker-792','ACCOUNT_DETAILS');
+SELECT results_eq($$SELECT old_value,new_value FROM public.amendments WHERE associated_record_type='creditor_accounts'
+    AND field_code=11$$,$$VALUES ('United Kingdom'::text,'France'::text)$$,
+    'country compares identifiers and records readable names');
+
+-- -----------------------------------------------------------------------------
+-- Scenario: None removes the complete previous non-UK branch.
+-- Setup: Clear the stored non-UK object after capturing the account.
+-- Expected: One bank-type change and seven null-valued property removals.
+-- -----------------------------------------------------------------------------
+DELETE FROM public.amendments WHERE associated_record_type='creditor_accounts';
+CALL public.p_audit_initialise(957001,'creditor_accounts');
+UPDATE public.creditor_accounts SET non_uk_bank_detail=NULL WHERE creditor_account_id=957001;
+CALL public.p_audit_finalise(957001,'creditor_accounts',31003::smallint,'caseworker-792','ACCOUNT_DETAILS');
+SELECT is((SELECT count(*) FROM public.amendments WHERE associated_record_type='creditor_accounts'),8::bigint,
+    'None records bank type and seven property removals');
+SELECT ok((SELECT bool_and(new_value IS NULL AND old_value IS NOT NULL) FROM public.amendments
+    WHERE associated_record_type='creditor_accounts' AND field_code BETWEEN 47 AND 53),
+    'each removed bank property retains its previous value and null new value');
+SELECT throws_ok($$CALL public.p_audit_finalise(957001,'creditor_accounts',31002::smallint,
+    'caseworker-792','ACCOUNT_DETAILS')$$,'P0001',NULL,'stored creditor Business Unit must match finalisation');
 \else
-SELECT * FROM skip('provider absent before implementation', 36);
+SELECT * FROM skip('provider absent before implementation', 50);
 \endif
 SELECT * FROM finish();
 ROLLBACK;
