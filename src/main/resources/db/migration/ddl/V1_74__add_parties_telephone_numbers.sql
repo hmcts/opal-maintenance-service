@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_73__add_parties_telephone_numbers.sql
+ * MODULE      : V1_74__add_parties_telephone_numbers.sql
  *
  * DESCRIPTION : Append main and other telephone storage for Account Details.
  *
