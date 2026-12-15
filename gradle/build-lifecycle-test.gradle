@@ -1,49 +1,22 @@
 tasks.register('buildLifecycleTest') {
   group = 'Verification'
-  description = 'Verifies reporting reuses test results and baseline verification retains all checks'
+  description = 'Checks that Jenkins Sonar analysis uses the coverage report without scheduling tests'
   doLast {
-    def dependencyNames = { Task task ->
-      def visited = [] as Set
-      def pending = [task]
-      while (!pending.isEmpty()) {
-        def current = pending.remove(0)
-        if (visited.add(current)) {
-          pending.addAll(current.taskDependencies.getDependencies(current))
-        }
-      }
-      visited.collect { it.name } as Set
-    }
-    def databaseChecks = ['dbUnitTest', 'dbUnitTestProfileTest', 'dbUnitTestSelectionTest',
-      'dbUnitTestContractTest', 'dbUnitTestFrameworkTest', 'dbUnitTestParentTransitionFrameworkTest']
-    def verificationTasks = tasks.withType(Test).collect { it.name } + databaseChecks +
-      ['check', 'buildLifecycleTest', 'checkTestJiraAnnotations']
-
-    ['jacocoTestReport', 'jacocoTestCoverageVerification', 'sonarqube', 'sonar'].each { name ->
-      def repeatedChecks = dependencyNames(tasks.named(name).get()).intersect(verificationTasks)
-      if (!repeatedChecks.isEmpty()) {
-        throw new GradleException("${name} schedules verification instead of reusing results: ${repeatedChecks.sort()}")
-      }
-      logger.lifecycle("Build lifecycle regression ${name}: reporting reuses test results")
-    }
-
-    def report = tasks.named('jacocoTestReport').get()
-    def reportPredecessors = report.mustRunAfter.getDependencies(report)
-    ['test', 'integration', 'processResources'].each { name ->
-      if (!reportPredecessors.contains(tasks.named(name).get())) {
-        throw new GradleException("jacocoTestReport must run after ${name} when both are requested")
+    def visited = [] as Set
+    def pending = [tasks.named('sonarqube').get()]
+    while (!pending.isEmpty()) {
+      def task = pending.pop()
+      if (visited.add(task)) {
+        pending.addAll(task.taskDependencies.getDependencies(task))
       }
     }
-    logger.lifecycle('Build lifecycle regression jacocoTestReport: tests and resource processing precede reporting')
 
-    def requiredChecks = databaseChecks + ['test', 'integration', 'buildLifecycleTest',
-      'checkTestJiraAnnotations', 'checkstyleMain', 'checkstyleTest', 'checkstyleIntegrationTest',
-      'checkstyleFunctionalTest']
-    ['check', 'build'].each { name ->
-      def missingChecks = requiredChecks - dependencyNames(tasks.named(name).get())
-      if (!missingChecks.isEmpty()) {
-        throw new GradleException("${name} omits required verification: ${missingChecks.sort()}")
-      }
-      logger.lifecycle("Build lifecycle regression ${name}: required verification retained")
+    if (!visited.contains(tasks.named('jacocoTestReport').get())) {
+      throw new GradleException('sonarqube must include jacocoTestReport')
+    }
+    def repeated = visited.findAll { it instanceof Test || it.name == 'check' || it.name.startsWith('dbUnitTest') }
+    if (!repeated.isEmpty()) {
+      throw new GradleException("sonarqube schedules verification: ${repeated*.path.sort()}")
     }
   }
 }

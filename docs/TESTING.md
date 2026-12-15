@@ -1220,33 +1220,9 @@ record why the baseline build was not run.
 
 ## Coverage reporting and Sonar
 
-`check` and `build` own verification, including unit, integration and database
-checks. `jacocoTestReport` consumes the existing unit/integration execution data;
-it does not run verification. Run verification before requesting a report:
-
-```bash
-./gradlew check jacocoTestReport
-```
-
-When requested together, coverage reporting runs after both test tasks. To
-regenerate a report from an already verified workspace, run
-`./gradlew jacocoTestReport` without another test invocation. XML is written to
-`build/reports/jacoco/test/jacocoTestReport.xml` and HTML to `build/jacocoHtml`.
-Run verification again after changing sources or clearing `build/`; reporting
-alone does not establish that the current source has passed its checks.
-
-The Jenkins CNP pipeline invokes `check` before a separate `sonarqube` command
-in the same workspace. Sonar depends on coverage reporting and reuses the
-completed verification results. Reporting must not depend on `check`, because
-that would repeat the database checks and other verification during Sonar.
-Sonar's resolver schedules `processResources`. When both resource processing
-and coverage reporting are scheduled, Gradle processes resources first because
-the report reads the main source set's output.
-
-`./gradlew buildLifecycleTest` checks the resolved task dependencies without
-Docker. It verifies that reporting does not schedule verification, that combined
-test/report requests retain their ordering, and that `check`/`build` retain the
-required checks. It also runs under the normal `check` lifecycle.
+Run `./gradlew check jacocoTestReport` for fresh coverage. To regenerate the
+report after checking the same revision in the same workspace, run
+`./gradlew jacocoTestReport`. Jenkins uses those existing results for Sonar.
 
 ## Synthetic Draft Casefile cleanup
 
