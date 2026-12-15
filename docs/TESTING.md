@@ -1218,6 +1218,33 @@ PMD is not configured in the current build. For documentation-only or similarly
 non-executable changes, run checks appropriate to the changed artefacts and
 record why the baseline build was not run.
 
+## Coverage reporting and Sonar
+
+`check` and `build` own verification, including unit, integration and database
+checks. `jacocoTestReport` consumes the existing unit/integration execution data;
+it does not run verification. Run verification before requesting a report:
+
+```bash
+./gradlew check jacocoTestReport
+```
+
+When requested together, coverage reporting runs after both test tasks. To
+regenerate a report from an already verified workspace, run
+`./gradlew jacocoTestReport` without another test invocation. XML is written to
+`build/reports/jacoco/test/jacocoTestReport.xml` and HTML to `build/jacocoHtml`.
+Run verification again after changing sources or clearing `build/`; reporting
+alone does not establish that the current source has passed its checks.
+
+The Jenkins CNP pipeline invokes `check` before a separate `sonarqube` command
+in the same workspace. Sonar depends on coverage reporting and reuses the
+completed verification results. Reporting must not depend on `check`, because
+that would repeat the database checks and other verification during Sonar.
+
+`./gradlew buildLifecycleTest` checks the resolved task dependencies without
+Docker. It verifies that reporting does not schedule verification, that combined
+test/report requests retain their ordering, and that `check`/`build` retain the
+required checks. It also runs under the normal `check` lifecycle.
+
 ## Synthetic Draft Casefile cleanup
 
 The [cleanup guide](DRAFT_CASEFILE_TEST_CLEANUP.md) defines the dedicated default-off

@@ -1,0 +1,53 @@
+tasks.register('buildLifecycleTest') {
+  group = 'Verification'
+  description = 'Verifies reporting reuses test results and baseline verification retains all checks'
+  doLast {
+    def dependencyNames = { Task task ->
+      def visited = [] as Set
+      def pending = [task]
+      while (!pending.isEmpty()) {
+        def current = pending.remove(0)
+        if (visited.add(current)) {
+          pending.addAll(current.taskDependencies.getDependencies(current))
+        }
+      }
+      visited.collect { it.name } as Set
+    }
+    def databaseChecks = ['dbUnitTest', 'dbUnitTestProfileTest', 'dbUnitTestSelectionTest',
+      'dbUnitTestContractTest', 'dbUnitTestFrameworkTest', 'dbUnitTestParentTransitionFrameworkTest']
+    def verificationTasks = tasks.withType(Test).collect { it.name } + databaseChecks +
+      ['check', 'buildLifecycleTest', 'checkTestJiraAnnotations']
+
+    ['jacocoTestReport', 'jacocoTestCoverageVerification', 'sonarqube', 'sonar'].each { name ->
+      def repeatedChecks = dependencyNames(tasks.named(name).get()).intersect(verificationTasks)
+      if (!repeatedChecks.isEmpty()) {
+        throw new GradleException("${name} schedules verification instead of reusing results: ${repeatedChecks.sort()}")
+      }
+      logger.lifecycle("Build lifecycle regression ${name}: reporting reuses test results")
+    }
+
+    def report = tasks.named('jacocoTestReport').get()
+    def orderedTests = report.mustRunAfter.getDependencies(report)
+    ['test', 'integration'].each { name ->
+      if (!orderedTests.contains(tasks.named(name).get())) {
+        throw new GradleException("jacocoTestReport must run after ${name} when both are requested")
+      }
+    }
+    logger.lifecycle('Build lifecycle regression jacocoTestReport: test execution precedes reporting')
+
+    def requiredChecks = databaseChecks + ['test', 'integration', 'buildLifecycleTest',
+      'checkTestJiraAnnotations', 'checkstyleMain', 'checkstyleTest', 'checkstyleIntegrationTest',
+      'checkstyleFunctionalTest']
+    ['check', 'build'].each { name ->
+      def missingChecks = requiredChecks - dependencyNames(tasks.named(name).get())
+      if (!missingChecks.isEmpty()) {
+        throw new GradleException("${name} omits required verification: ${missingChecks.sort()}")
+      }
+      logger.lifecycle("Build lifecycle regression ${name}: required verification retained")
+    }
+  }
+}
+
+tasks.named('check') {
+  dependsOn tasks.named('buildLifecycleTest')
+}
