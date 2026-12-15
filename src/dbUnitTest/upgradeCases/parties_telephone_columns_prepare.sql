@@ -3,7 +3,7 @@
  *
  * MODULE      : parties_telephone_columns_prepare.sql
  *
- * DESCRIPTION : Seed the two approved predecessor Parties for the telephone addition.
+ * DESCRIPTION : Seed the two approved predecessor Parties for the telephone replacement.
  *
  * CHANGE HISTORY:
  *
@@ -28,8 +28,8 @@ $guard$;
 SELECT plan(3);
 
 -- -----------------------------------------------------------------------------
--- Scenario: Exercise the pre-expansion telephone contract.
--- Setup: The real predecessor has a seeded Country. Explicit negative IDs avoid sequence use.
+-- Scenario: Seed Parties on the predecessor schema.
+-- Setup: The V1_69 predecessor has a seeded Country. Explicit negative IDs avoid sequence use.
 -- Expected: Both fixtures exist exactly once with the specified legacy values before capture.
 -- -----------------------------------------------------------------------------
 SELECT is(
