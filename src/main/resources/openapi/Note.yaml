@@ -1,0 +1,177 @@
+openapi: 3.1.1
+
+info:
+  description: Opal Maintenance Service - Account notes
+  version: v0.0.1
+  title: Opal Maintenance Service
+
+paths:
+  /notes:
+    post:
+      tags: [Notes]
+      operationId: addNote
+      summary: Adds an immutable standard note to an account
+      description: >-
+        Requires RM Add Account Notes in the receiving account's stored owning Business Unit
+        and the release-1c-rm-account-details flag. The note insert and one receiving-account
+        version increment commit together. Applicant and Minor Creditor notes use the creditor
+        account ID. A stale If-Match returns 409 without saving a note. Do not automatically
+        replay this request after an uncertain transport outcome.
+      security:
+        - NoteBearerAuth: []
+      parameters:
+        - name: Business-Unit-Id
+          in: header
+          required: true
+          description: Must match the receiving account's stored owning Business Unit.
+          schema: {type: integer, format: int16}
+        - name: If-Match
+          in: header
+          required: true
+          description: One quoted non-negative version of the receiving account.
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AddRequest'}
+      responses:
+        '201':
+          description: Immutable note created and receiving account version advanced once
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AddResponse'}
+        '400':
+          description: Invalid note, identifier or required header
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '403':
+          description: Missing owning-Business-Unit notes permission or supplied Business Unit mismatch
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '404':
+          description: Receiving account or requested account role not found, or Feature Disabled
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '406':
+          description: Unsupported response media type
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '408':
+          description: Database operation timed out
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '409':
+          description: Stale receiving-account version or concurrent update conflict
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '413':
+          description: Request exceeds the configured API body-size limit
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '415':
+          description: Unsupported request media type
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '500':
+          description: Unexpected persistence or server failure
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '503':
+          description: Database unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+
+components:
+  securitySchemes:
+    NoteBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    AddRequest:
+      type: object
+      additionalProperties: false
+      required: [note]
+      properties:
+        note:
+          $ref: '#/components/schemas/Input'
+
+    AccountType:
+      type: string
+      enum: [respondent account, applicant account, minor creditor account]
+
+    Input:
+      type: object
+      additionalProperties: false
+      required: [record_type, record_id, note_type, note_text]
+      properties:
+        record_type:
+          $ref: '#/components/schemas/AccountType'
+        record_id:
+          type: string
+          pattern: '^[1-9][0-9]{0,18}$'
+          description: Receiving account BIGINT ID as a decimal string, within the signed BIGINT range.
+        note_type:
+          type: string
+          enum: [NT]
+        note_text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          x-code-point-length: true
+          pattern: '^[^\u0000]*$'
+          description: Preserved exactly, including whitespace-only text; NUL cannot be stored in PostgreSQL TEXT.
+
+    AddResponse:
+      type: object
+      additionalProperties: false
+      required: [note_id, record_type, record_id, note_type, note_text, posted_by, posted_by_name, posted_date]
+      properties:
+        note_id:
+          type: string
+          pattern: '^[1-9][0-9]{0,18}$'
+          description: Generated note identifier, kept as a string to preserve BIGINT precision.
+        record_type:
+          $ref: '#/components/schemas/AccountType'
+        record_id:
+          type: string
+          pattern: '^[1-9][0-9]{0,18}$'
+        note_type:
+          type: string
+          enum: [NT]
+        note_text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          x-code-point-length: true
+          pattern: '^[^\u0000]*$'
+        posted_by:
+          type: string
+          minLength: 1
+          maxLength: 20
+          description: Authenticated Business Unit User identifier.
+        posted_by_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Authenticated author's display name at creation.
+        posted_date:
+          type: string
+          format: date-time
+          description: Server recording time in UTC.
