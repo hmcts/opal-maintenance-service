@@ -114,6 +114,7 @@ launchdarkly:
   file:
     - ${LAUNCH_DARKLY_FILE:bin/utils/launchdarkly-flags.json}
   default-flag-values:
+    release-1c-rm-create-case-files: ${RELEASE_1C_RM_CREATE_CASE_FILES_ENABLED:false}
     release-1a: ${RELEASE_1A_ENABLED:false}
     release-1b: ${RELEASE_1B_ENABLED:false}
     release-1c-write-off: ${RELEASE_1C_WRITE_OFF_ENABLED:false}
