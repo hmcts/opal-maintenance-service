@@ -1239,6 +1239,9 @@ The Jenkins CNP pipeline invokes `check` before a separate `sonarqube` command
 in the same workspace. Sonar depends on coverage reporting and reuses the
 completed verification results. Reporting must not depend on `check`, because
 that would repeat the database checks and other verification during Sonar.
+Sonar's resolver schedules `processResources`. When both resource processing
+and coverage reporting are scheduled, Gradle processes resources first because
+the report reads the main source set's output.
 
 `./gradlew buildLifecycleTest` checks the resolved task dependencies without
 Docker. It verifies that reporting does not schedule verification, that combined

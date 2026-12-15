@@ -27,13 +27,13 @@ tasks.register('buildLifecycleTest') {
     }
 
     def report = tasks.named('jacocoTestReport').get()
-    def orderedTests = report.mustRunAfter.getDependencies(report)
-    ['test', 'integration'].each { name ->
-      if (!orderedTests.contains(tasks.named(name).get())) {
+    def reportPredecessors = report.mustRunAfter.getDependencies(report)
+    ['test', 'integration', 'processResources'].each { name ->
+      if (!reportPredecessors.contains(tasks.named(name).get())) {
         throw new GradleException("jacocoTestReport must run after ${name} when both are requested")
       }
     }
-    logger.lifecycle('Build lifecycle regression jacocoTestReport: test execution precedes reporting')
+    logger.lifecycle('Build lifecycle regression jacocoTestReport: tests and resource processing precede reporting')
 
     def requiredChecks = databaseChecks + ['test', 'integration', 'buildLifecycleTest',
       'checkTestJiraAnnotations', 'checkstyleMain', 'checkstyleTest', 'checkstyleIntegrationTest',
