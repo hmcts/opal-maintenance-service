@@ -1,0 +1,155 @@
+openapi: 3.1.1
+
+info:
+  title: Opal Maintenance Service
+  description: Major Creditor account Header API; deployment requires the DB-owned Header view.
+  version: v0.0.1
+
+paths:
+  /major-creditor-accounts/{creditorAccountId}/header-summary:
+    get:
+      tags:
+        - Major Creditor Account
+      operationId: getMajorCreditorAccountHeaderSummary
+      summary: Get Major Creditor account Header summary
+      description: >-
+        Returns the Header summary for an authenticated user with Search and View Accounts permission
+        in at least one Business Unit. The account must have creditor_account_type MJ;
+        the linked master's central_authority flag does not exclude an MJ account.
+        Reads awaiting payout from the DB-owned Header view without recalculating it.
+        Deployment requires that view and its transaction dependencies.
+      parameters:
+        - in: path
+          name: creditorAccountId
+          required: true
+          description: Creditor account identifier, distinct from the linked Major Creditor master identifier.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9223372036854775807
+      responses:
+        '200':
+          description: Major Creditor Header and the governing creditor-account version.
+          headers:
+            ETag:
+              description: Quoted creditor_accounts.version_number, equal to the response version (for example, "3").
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeaderSummaryResponse'
+              example:
+                creditor_account_id: '101'
+                account_number: SYNTHETIC101
+                account_type: Major creditor
+                major_creditor_id: 201
+                major_creditor_name: Synthetic organisation
+                business_unit_id: 44
+                version: 3
+                awaiting_payout: -12.34
+                payment_hold: true
+        '400':
+          description: Invalid creditor account identifier.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '401':
+          description: Authentication is required.
+        '403':
+          description: Search and View Accounts permission is required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '500':
+          description: Invalid stored representation or unexpected server error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '503':
+          description: Database unavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '404':
+          description: >-
+            The account does not exist or is not an MJ creditor account. Returns
+            no account data or ETag and produces no successful Consultation event.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+              example:
+                type: https://hmcts.gov.uk/problems/entity-not-found
+                title: Entity Not Found
+                status: 404
+                detail: The requested entity could not be found
+                reason: Major creditor account not found
+                retriable: false
+                operation_id: synthetic-correlation-id
+
+components:
+  schemas:
+    HeaderSummaryResponse:
+      description: >-
+        Major Creditor Header projection. Account identity, master identity and the
+        account's stored owning Business Unit remain distinct. All nine fields
+        are required and non-null. No Central Fund representation is included.
+      type: object
+      additionalProperties: false
+      required:
+        - creditor_account_id
+        - account_number
+        - account_type
+        - major_creditor_id
+        - major_creditor_name
+        - business_unit_id
+        - version
+        - awaiting_payout
+        - payment_hold
+      properties:
+        creditor_account_id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+        account_number:
+          type: string
+        account_type:
+          type: string
+          const: Major creditor
+        major_creditor_id:
+          description: Linked major_creditors.major_creditor_id.
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9223372036854775807
+        major_creditor_name:
+          description: Linked major_creditors.name.
+          type: string
+        business_unit_id:
+          description: Stored owning Business Unit of the creditor account.
+          type: integer
+          format: int16
+          minimum: 1
+          maximum: 32767
+        version:
+          description: Governing creditor_accounts.version_number, also returned as a quoted ETag.
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+        awaiting_payout:
+          description: >-
+            Sum this creditor account's transaction amounts posted strictly after
+            its latest BACS or CHEQUE payout marker. With no marker, include all
+            its dated transactions. Return zero when none qualify. Preserve the
+            result unchanged, including a negative total; do not clamp to zero.
+          type: number
+          multipleOf: 0.01
+        payment_hold:
+          description: Stored creditor_accounts.hold_payout; not the At a Glance FALSE default.
+          type: boolean
