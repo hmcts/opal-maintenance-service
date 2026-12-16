@@ -340,13 +340,20 @@ ext.selectDbUpgradeScenarios = { List scenarios, File repository, Map options ->
       base = baseValue
     } else if (jenkins) {
       result.context = 'Jenkins immediate pull request target'
-      if (!env.CHANGE_ID || !validRef(env.CHANGE_TARGET) || env.GIT_COMMIT != result.testedSourceSha) {
+      if (!(env.CHANGE_ID ==~ /[0-9]+/) || !validRef(env.CHANGE_TARGET)) {
+        return full('Missing or conflicting Jenkins source/target context')
+      }
+      def source = env.GIT_COMMIT ?: resolve("refs/remotes/origin/PR-${env.CHANGE_ID}".toString())
+      if (source != result.testedSourceSha) {
         return full('Missing or conflicting Jenkins source/target context')
       }
       def target = env.CHANGE_TARGET.toString()
       def available = ["refs/heads/${target}","refs/remotes/origin/${target}"].collect { resolve(it.toString()) }.findAll { it }.unique()
       if (available.size() != 1) { return full('Missing or ambiguous Jenkins immediate target') }
       base = available.first()
+      if (env.containsKey('OPAL_DB_PR_TARGET_SHA') && env.OPAL_DB_PR_TARGET_SHA != base) {
+        return full('Jenkins PR target fetch failed or disagrees with the local comparison ref')
+      }
     } else {
       if (mode == 'full') { return full('Explicit full replay') }
       if (env.CI && env.CI != 'false' || env.JENKINS_URL || env.BUILD_NUMBER || env.GITHUB_ACTIONS || env.GIT_COMMIT) {

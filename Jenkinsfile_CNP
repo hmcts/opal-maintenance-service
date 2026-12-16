@@ -79,6 +79,18 @@ withPipeline(type, product, component) {
   afterSuccess('build') {
     // Keep active Gradle downloads outside the workspace while ACR packages it.
     env.GRADLE_USER_HOME = "${env.WORKSPACE}@tmp/gradle-user-home"
+    onPR {
+      // The multibranch checkout fetches only refs/pull/<id>/head.
+      env.OPAL_DB_PR_TARGET_SHA = steps.sh(label: 'Fetch PR target for database verification', returnStdout: true, script: '''
+        target="refs/heads/$CHANGE_TARGET"
+        tracking="refs/remotes/origin/$CHANGE_TARGET"
+        if git check-ref-format "$target" && git fetch --no-tags origin "+$target:$tracking"; then
+          git rev-parse --verify "$tracking^{commit}"
+        else
+          echo unavailable
+        fi
+      ''').trim()
+    }
   }
 
   if (!env.OPAL_USER_SERVICE_API_URL && !env.CHANGE_ID) {
