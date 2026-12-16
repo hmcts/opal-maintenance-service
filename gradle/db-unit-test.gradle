@@ -53,7 +53,6 @@ def sqlRoot = file('src/dbUnitTest')
 def frameworkSuite = new File(sqlRoot, 'db_upgrade_framework_pgtap_tests.sql')
 def fixtureRoot = new File(sqlRoot, 'framework/upgrade')
 def dockerfile = file('docker/postgres-pgtap.Dockerfile')
-def postgresImage = 'opal-maintenance-db-unit-test-postgres:17'
 def flywayVersion = providers.provider {
   def modules = configurations.runtimeClasspath.incoming.resolutionResult.allComponents.collect {
     def coordinate = it.moduleVersion
@@ -62,6 +61,7 @@ def flywayVersion = providers.provider {
   project.ext.resolveDbUnitTestFlywayVersion(modules)
 }
 def flywayImage = providers.provider { "flyway/flyway:${flywayVersion.get()}".toString() }
+def postgresImage = flywayVersion.map { "opal-maintenance-db-unit-test-postgres:17-flyway-${it}".toString() }
 def databaseName = 'opal_maintenance_db_unit_test'
 def sqlFiles = fileTree(sqlRoot) {
   include '**/*_pgtap_tests.sql'
@@ -310,8 +310,12 @@ def targetLifecycle = { Map run, String id, File root, List locations, String in
     target.created = true
     target.absent = false
     target.volumesAbsent = false
-    requireCommand(target, 'start', ['docker','run','--detach','--rm','--name',target.name,
-      '--env','POSTGRES_HOST_AUTH_METHOD=trust','--env',"POSTGRES_DB=${databaseName}",postgresImage])
+    def startCommand = ['docker','run','--detach','--rm','--name',target.name,
+      '--env','POSTGRES_HOST_AUTH_METHOD=trust','--env',"POSTGRES_DB=${databaseName}"]
+    locations.each { location ->
+      startCommand.addAll(['--volume',"${new File(root, location).absolutePath}:/flyway/sql/${location}:ro"])
+    }
+    requireCommand(target, 'start', startCommand + [postgresImage.get()])
     def mounts = new JsonSlurper().parseText(requireCommand(target, 'owned-volume-mounts',
       ['docker','inspect','--format','{{json .Mounts}}',target.name]).stdout)
     if (!(mounts instanceof List)) { throw new GradleException('Cannot identify owned anonymous target volumes') }
@@ -338,10 +342,9 @@ def targetLifecycle = { Map run, String id, File root, List locations, String in
     if (empty.stdout.trim() != '0') { throw new GradleException('Disposable database was not empty') }
     requireCommand(target, 'copy-suites', ['docker','cp',"${sqlRoot}/.","${target.name}:/tmp/opal-db-unit-test"])
     requireCommand(target, 'copy-replay-migrations', ['docker','cp',"${migrationRoot}/.","${target.name}:/tmp/opal-db-migrations"])
-    target.flyway = ['docker','run','--rm','--network',"container:${target.name}"]
-    locations.each { location -> target.flyway.addAll(['--volume',"${new File(root, location).absolutePath}:/flyway/sql/${location}:ro"]) }
-    target.flyway.addAll([flywayImage.get(),"-url=jdbc:postgresql://localhost:5432/${databaseName}",'-user=postgres',
-      '-locations=' + locations.collect { "filesystem:/flyway/sql/${it}" }.join(','), '-baselineOnMigrate=false','-cleanDisabled=true'])
+    target.flyway = ['docker','exec','--workdir','/flyway',target.name,'/flyway/flyway',
+      "-url=jdbc:postgresql://localhost:5432/${databaseName}",'-user=postgres',
+      '-locations=' + locations.collect { "filesystem:/flyway/sql/${it}" }.join(','), '-baselineOnMigrate=false','-cleanDisabled=true']
     target.evidence.add(requireCommand(target, 'postgres-version', ['docker','exec',target.name,'postgres','--version']).stdout.trim())
     target.evidence.add(requireCommand(target, 'pg-prove-version', ['docker','exec',target.name,'pg_prove','--version']).stdout.trim())
     body(target)
@@ -537,7 +540,8 @@ def runRegisteredScenario = { Map run, List entries, Map scenario, File root, Li
   }
 }
 def buildImage = { Map run ->
-  def result = execute(['docker','build','--file',dockerfile.absolutePath,'--tag',postgresImage,rootDir.absolutePath])
+  def result = execute(['docker','build','--file',dockerfile.absolutePath,
+    '--build-arg',"FLYWAY_IMAGE=${flywayImage.get()}",'--tag',postgresImage.get(),rootDir.absolutePath])
   new File(run.directory, 'image-build.log').text = result.stdout + result.stderr
   if (result.exitCode != 0) { throw new GradleException('Building pgTAP image failed; see image-build.log') }
 }
