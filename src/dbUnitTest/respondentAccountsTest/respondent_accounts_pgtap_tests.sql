@@ -10,20 +10,25 @@
  * Date        Author        Ticket        Nature of Change
  * ----------  ------------  ------------  ----------------------------------------
  * 03/10/2026  Chris Larkin  PO-10657      Initial pgTAP test suite.
+ * 14/12/2026  Kamil Abdulsalam  PO-11804   Allow an unknown live case type.
  */
+
+-- OPAL-DB-UPGRADE {"id":"respondent_accounts.nullable_casefile_type","candidate":"ddl/V1_77__allow_null_respondent_accounts_casefile_type.sql","scope":"both","data":"approved-synthetic","inputs":["src/main/resources/db/migration/ddl/V1_6__create_business_units_table.sql","src/main/resources/db/migration/ddl/V1_11__create_maintenance_applications_table.sql","src/main/resources/db/migration/ddl/V1_14__create_draft_casefiles_table.sql","src/main/resources/db/migration/ddl/V1_26__create_respondent_accounts_table.sql","src/main/resources/db/migration/ddl/V1_58__create_p_insert_respondent_account_procedure.sql","src/main/resources/db/migration/ddl/V1_64__create_p_process_draft_casefiles_procedure.sql","src/main/resources/db/migration/data/allEnvs/V1_12__insert_maintenance_applications_reference_data.sql"],"contract":{"type":"data","objects":{"created":[],"replaced":[]},"preserve":{"rows":["public.respondent_accounts","public.business_units","public.maintenance_applications"],"tables":["public.business_units","public.maintenance_applications","public.draft_casefiles"],"routines":["public.p_insert_respondent_account(smallint,public.t_casefile_type_enum,json,bigint,bigint)","public.p_process_draft_casefiles(bigint)"],"enums":["public.t_casefile_type_enum","public.t_payment_frequency_enum","public.t_da_account_status_enum","public.t_indexation_enum","public.t_payment_arrangement_enum"],"sequences":["public.respondent_account_id_seq"]},"assertion":"respondent_accounts.nullable_casefile_type","custom":{"prepare":"src/dbUnitTest/upgradeCases/respondent_accounts_casefile_type_prepare.sql","verify":"src/dbUnitTest/upgradeCases/respondent_accounts_casefile_type_verify.sql"}}}
+-- Approved data scenario: PO-11804 approved design, 14 December 2026.
+-- One synthetic known-type account retains its ID, values and version across upgrade.
 
 -- PO-10657: V1_26__create_respondent_accounts_table.sql
 -- DB-04 contract: columns, comments, owned enum/sequence, defaults, keys and indexes;
 -- required/nullable fields, boundaries, generated IDs and native integrity failures.
 -- DB-01 fresh path: applicable. This is initial-schema delivery before account use.
--- Existing-state validation: Not run - user-approved initial-schema scope exception.
+-- PO-11804: fresh and existing-state validation cover nullable live casefile_type.
 -- Court column/index retained; only ra_last_hearing_court_id_fk deferred. No locking algorithm.
 \set ON_ERROR_STOP on
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
 SET LOCAL search_path = public, pg_temp;
 SET LOCAL TIME ZONE 'UTC';
-SELECT plan(126);
+SELECT plan(132);
 DO $fixture$
 BEGIN
     IF EXISTS (SELECT 1 FROM public.business_units WHERE business_unit_id IN (32061, 32062)
@@ -110,7 +115,7 @@ SELECT is((SELECT jsonb_agg(jsonb_build_array(attname::text,
         ["allow_cheques","boolean",true,"Whether cheque payments are accepted"],
         ["cheque_clearance_period","smallint",true,"Days before cheque payments are treated as cleared"],
         ["credit_trans_clearance_period","smallint",true,"Days before credit-transfer payments are treated as cleared"],
-        ["casefile_type","t_casefile_type_enum",true,"REMO In, REMO Out, or REMO Out (CMS) casefile type"],
+        ["casefile_type","t_casefile_type_enum",false,"REMO In, REMO Out, or REMO Out (CMS) casefile type. SQL NULL when the case type is unknown on a migrated Respondent account."],
         ["third_party_contact_id","bigint",false,"Identifier of the optional third-party contact"],
         ["remo_reference","character varying(20)",false,"REMO reference for the account"],
         ["ca_reference","character varying(50)",false,"Central Authority reference for the account"],
@@ -266,8 +271,24 @@ SELECT throws_ok($sql$UPDATE public.respondent_accounts SET cheque_clearance_per
  WHERE respondent_account_id = (SELECT id FROM cv_subject)$sql$, '23502', NULL, 'cheque_clearance_period rejects NULL');
 SELECT throws_ok($sql$UPDATE public.respondent_accounts SET credit_trans_clearance_period = NULL
  WHERE respondent_account_id = (SELECT id FROM cv_subject)$sql$, '23502', NULL, 'credit_trans_clearance_period rejects NULL');
-SELECT throws_ok($sql$UPDATE public.respondent_accounts SET casefile_type = NULL
- WHERE respondent_account_id = (SELECT id FROM cv_subject)$sql$, '23502', NULL, 'casefile_type rejects NULL');
+CREATE TEMP TABLE cv_before_type AS SELECT TO_JSONB(a) - 'casefile_type' AS value
+    FROM public.respondent_accounts a WHERE respondent_account_id = (SELECT id FROM cv_subject);
+SELECT lives_ok($sql$UPDATE public.respondent_accounts SET casefile_type = NULL
+ WHERE respondent_account_id = (SELECT id FROM cv_subject)$sql$, 'unknown live casefile_type accepts SQL NULL');
+SELECT ok((SELECT casefile_type IS NULL FROM public.respondent_accounts
+    WHERE respondent_account_id = (SELECT id FROM cv_subject)), 'unknown type persists as SQL NULL');
+SELECT is((SELECT TO_JSONB(a) - 'casefile_type' FROM public.respondent_accounts a
+    WHERE respondent_account_id = (SELECT id FROM cv_subject)),
+    (SELECT value FROM cv_before_type), 'setting unknown type preserves ID, version and unrelated fields');
+SELECT lives_ok($sql$UPDATE public.respondent_accounts SET casefile_type = 'REMO In'
+ WHERE respondent_account_id = (SELECT id FROM cv_subject)$sql$, 'unknown type can become known');
+SELECT is((SELECT casefile_type::TEXT FROM public.respondent_accounts
+    WHERE respondent_account_id = (SELECT id FROM cv_subject)), 'REMO In', 'known type is stored');
+SELECT is((SELECT TO_JSONB(a) - 'casefile_type' FROM public.respondent_accounts a
+    WHERE respondent_account_id = (SELECT id FROM cv_subject)),
+    (SELECT value FROM cv_before_type), 'setting known type preserves ID, version and unrelated fields');
+SELECT throws_ok($sql$UPDATE public.respondent_accounts SET casefile_type = 'Unknown'
+ WHERE respondent_account_id = (SELECT id FROM cv_subject)$sql$, '22P02', NULL, 'Unknown is not an enum literal');
 SELECT lives_ok($sql$UPDATE public.respondent_accounts SET third_party_contact_id = NULL
  WHERE respondent_account_id = (SELECT id FROM cv_subject)$sql$, 'third_party_contact_id accepts NULL');
 SELECT lives_ok($sql$UPDATE public.respondent_accounts SET remo_reference = NULL
