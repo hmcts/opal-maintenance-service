@@ -1218,6 +1218,12 @@ PMD is not configured in the current build. For documentation-only or similarly
 non-executable changes, run checks appropriate to the changed artefacts and
 record why the baseline build was not run.
 
+## Coverage reporting and Sonar
+
+Run `./gradlew check jacocoTestReport` for fresh coverage. To regenerate the
+report after checking the same revision in the same workspace, run
+`./gradlew jacocoTestReport`. Jenkins uses those existing results for Sonar.
+
 ## Synthetic Draft Casefile cleanup
 
 The [cleanup guide](DRAFT_CASEFILE_TEST_CLEANUP.md) defines the dedicated default-off

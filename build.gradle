@@ -491,7 +491,10 @@ def coverageExclusions = [
 ]
 
 jacocoTestReport {
+  // CI runs verification before Sonar; reporting reuses the existing execution data.
   executionData(test, integration)
+  // A combined invocation must finish preparing the main classes and resources before reporting.
+  mustRunAfter(tasks.named('compileJava'), tasks.named('processResources'))
   reports {
     xml.required = true
     html.required = true
@@ -522,7 +525,6 @@ tasks.named("check") {
   dependsOn(tasks.named("integration"))
 }
 
-jacocoTestReport.dependsOn check
 jacocoTestCoverageVerification.dependsOn jacocoTestReport
 
 sonarqube {
@@ -884,3 +886,4 @@ tasks.named("compileJava") {
 
 apply from: "$rootDir/gradle/zephyr.gradle"
 apply from: "$rootDir/gradle/db-unit-test.gradle"
+apply from: "$rootDir/gradle/build-lifecycle-test.gradle"
