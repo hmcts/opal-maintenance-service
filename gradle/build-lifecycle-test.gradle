@@ -1,0 +1,26 @@
+tasks.register('buildLifecycleTest') {
+  group = 'Verification'
+  description = 'Checks that Jenkins Sonar analysis uses the coverage report without scheduling tests'
+  doLast {
+    def visited = [] as Set
+    def pending = [tasks.named('sonarqube').get()]
+    while (!pending.isEmpty()) {
+      def task = pending.pop()
+      if (visited.add(task)) {
+        pending.addAll(task.taskDependencies.getDependencies(task))
+      }
+    }
+
+    if (!visited.contains(tasks.named('jacocoTestReport').get())) {
+      throw new GradleException('sonarqube must include jacocoTestReport')
+    }
+    def repeated = visited.findAll { it instanceof Test || it.name == 'check' || it.name.startsWith('dbUnitTest') }
+    if (!repeated.isEmpty()) {
+      throw new GradleException("sonarqube schedules verification: ${repeated*.path.sort()}")
+    }
+  }
+}
+
+tasks.named('check') {
+  dependsOn tasks.named('buildLifecycleTest')
+}
