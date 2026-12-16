@@ -541,7 +541,7 @@ def runRegisteredScenario = { Map run, List entries, Map scenario, File root, Li
 }
 def buildImage = { Map run ->
   def result = execute(['docker','build','--file',dockerfile.absolutePath,
-    '--build-arg',"FLYWAY_IMAGE=${flywayImage.get()}",'--tag',postgresImage.get(),rootDir.absolutePath])
+    '--build-arg',"FLYWAY_IMAGE=${flywayImage.get()}",'--tag',postgresImage.get(),dockerfile.parentFile.absolutePath])
   new File(run.directory, 'image-build.log').text = result.stdout + result.stderr
   if (result.exitCode != 0) { throw new GradleException('Building pgTAP image failed; see image-build.log') }
 }

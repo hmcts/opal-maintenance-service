@@ -1550,7 +1550,12 @@ The local target refs must resolve to one commit matching that SHA. Gradle
 verifies tested HEAD against `GIT_COMMIT` or, when absent, the PR head ref
 that Jenkins checked out (`refs/remotes/origin/PR-<CHANGE_ID>`). A failed
 fetch or a conflicting identity requires full verification. The Jenkins console
-records the framework decision and reason for each database profile. Ensure
+records the framework decision and reason for each database profile.
+The parallel ACR build appends its packaging rules to the root `.dockerignore`.
+The pgTAP image uses `docker/` as its build context. With a verified Jenkins PR
+target, the selector disregards an unstaged root `.dockerignore` edit unless a
+scenario declares that file as an input. Committed and staged edits to it still
+trigger full verification, as do changes under `docker/`. Ensure
 checkout history and the immediate base are available locally before invoking
 Gradle; otherwise use full mode and retain the fallback evidence.
 No implicit fetch occurs. Missing refs, shallow or
