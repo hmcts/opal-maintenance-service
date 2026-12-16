@@ -620,6 +620,8 @@ tasks.register('dbUnitTest') {
             mode:providers.gradleProperty('dbUnitTestUpgradeMode').orElse('affected').get(),
             selectedLocations:profile.locations, environment:System.getenv()])
           project.ext.dbUpgradeFrameworkTestsRequired = project.ext.dbUpgradeFrameworkTestsRequired || selection.frameworkTestsRequired
+          logger.lifecycle("Database profile ${profile.name}: native framework tests required=${selection.frameworkTestsRequired}; " +
+            "${selection.context}; ${selection.fallbackReason ?: 'verified affected selection'}")
           def inProfile = { scenario -> entries.any { it.path == scenario.candidate } }
           def scenarios = diagnostic == null ? selection.selected : eligibleDiagnostic.findAll(inProfile)
           run.discovered = allScenarios.size()

@@ -573,6 +573,28 @@ tasks.register('dbUnitTestSelectionTest') {
         assert select(f,[comparisonRef:null,environment:env + [GIT_COMMIT:'0000000000000000000000000000000000000000']]).mode == 'full'
         assert select(f,[comparisonRef:null,environment:env + [GITHUB_EVENT_NAME:'pull_request']]).mode == 'full'
       }
+      check('Jenkins PR-head-only checkout skips framework suites after fetching its target') {
+        def f = fixture()
+        write(f.repo,'src/test/java/example/ServiceTest.java','class ServiceTest {}\n')
+        commit(f)
+        def head = git(f.repo,['rev-parse','HEAD'])
+        git(f.repo,['checkout','--detach',head])
+        git(f.repo,['branch','-D','selection-base'])
+        git(f.repo,['update-ref','refs/remotes/origin/PR-432',head])
+        def env = [CHANGE_ID:'432', CHANGE_TARGET:'selection-base', OPAL_DB_PR_TARGET_SHA:f.base]
+        assert select(f,[comparisonRef:null,environment:env]).frameworkTestsRequired
+        git(f.repo,['update-ref','refs/remotes/origin/selection-base',f.base])
+        def result = select(f,[comparisonRef:null,environment:env])
+        assert result.baseSha == f.base && result.testedSourceSha == head
+        assert result.mode == 'affected' && result.selected.empty && !result.frameworkTestsRequired
+        [head,'unavailable'].each { invalidTarget ->
+          assert select(f,[comparisonRef:null,environment:env + [OPAL_DB_PR_TARGET_SHA:invalidTarget]]).frameworkTestsRequired
+        }
+        write(f.repo,'gradle/db-unit-test.gradle','changed framework\n')
+        assert select(f,[comparisonRef:null,environment:env]).frameworkTestsRequired
+        git(f.repo,['update-ref','refs/remotes/origin/PR-432',f.base])
+        assert select(f,[comparisonRef:null,environment:env]).fallbackReason.contains('source/target')
+      }
       ['--all','HEAD~1','HEAD^{tree}','foo..bar','foo;touch bad','refs/heads/x\nHEAD'].each { ref ->
         check("reject malicious ref ${ref.inspect()}") { def f = fixture(); rejects { select(f,[comparisonRef:ref]) } }
       }
