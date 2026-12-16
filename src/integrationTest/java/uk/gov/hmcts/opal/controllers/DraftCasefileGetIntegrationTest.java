@@ -193,24 +193,25 @@ class DraftCasefileGetIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     @JiraStory("PO-10616")
     @JiraEpic("PO-10817")
-    void publisherFailurePreservesSuccessfulResponseAndAttemptsAllCategories(boolean throwsException,
+    void publisherFailureReturns503WithoutDisclosingCasefile(boolean throwsException,
                                                                             CapturedOutput output)
         throws Exception {
         final int outputStart = output.getAll().length();
         long id = submitDraft();
         seedLifecycle(id, "PUBLISHED");
         final Map<String, Object> before = completeRow(id);
-        JsonNode expected = retrieve(id, MaintenancePermission.CREATE_MANAGE_DRAFT_CASEFILES, 4);
         clearInvocations(logging);
         if (throwsException) {
             when(logging.personalDataAccessLogAsync(any())).thenThrow(new IllegalStateException(PRIVATE));
         } else {
             when(logging.personalDataAccessLogAsync(any())).thenReturn(false);
         }
-        JsonNode response = retrieve(id, MaintenancePermission.CREATE_MANAGE_DRAFT_CASEFILES, 4);
-        assertThat(response).isEqualTo(expected);
-        assertStoredResponseAndUnchangedRow(id, response, before);
-        assertConsultationMetadata(id, 4);
+        String response = DraftCasefileHttpFixture.pdplUnavailable(mockMvc.perform(get("/draft-casefiles/{id}", id)
+            .with(authentication(DraftCasefileHttpFixture.token((short) 1)))
+            .header("X-User-IP", "192.0.2.1")));
+        assertThat(completeRow(id)).isEqualTo(before);
+        verify(logging).personalDataAccessLogAsync(any());
+        assertThat(response).doesNotContain(PRIVATE, "Synthetic address");
         assertThat(output.getAll().substring(outputStart)).doesNotContain(PRIVATE);
     }
 

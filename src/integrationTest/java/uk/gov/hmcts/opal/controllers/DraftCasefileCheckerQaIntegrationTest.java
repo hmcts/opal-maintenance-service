@@ -50,6 +50,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -232,8 +233,9 @@ class DraftCasefileCheckerQaIntegrationTest extends BaseIntegrationTest {
         }
         assertThat(transportFailed).as("real JMS transport failure occurred").isTrue();
         assertThat(drafts.findById(draft.id()).orElseThrow()).usingRecursiveComparison().isEqualTo(before.entity());
-        // Check before ordinary GET can emit its legitimate consultation log.
-        verifyNoInteractions(logging);
+        var order = inOrder(logging, delegate);
+        order.verify(logging, times(3)).personalDataAccessLogAsync(any());
+        order.verify(delegate).publish(argThat(message -> message.draftCasefileId().equals(draft.id())));
         assertUnchanged(draft, before);
 
         verify(delegate, times(1)).publish(argThat(message -> message.draftCasefileId().equals(draft.id())));

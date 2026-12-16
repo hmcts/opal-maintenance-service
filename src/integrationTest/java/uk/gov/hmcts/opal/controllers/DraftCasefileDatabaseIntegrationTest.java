@@ -1,11 +1,11 @@
 package uk.gov.hmcts.opal.controllers;
 
-import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -20,16 +20,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import uk.gov.hmcts.opal.BaseIntegrationTest;
 import uk.gov.hmcts.opal.entity.DraftCasefileEntity;
 import uk.gov.hmcts.opal.logging.integration.dto.PersonalDataProcessingLogDetails;
 import uk.gov.hmcts.opal.logging.integration.service.LoggingService;
-import uk.gov.hmcts.opal.mapper.DraftCasefileAddResponseMapper;
 import uk.gov.hmcts.opal.repository.DraftCasefileRepository;
 import uk.gov.hmcts.opal.support.DraftCasefileHttpFixture;
 import uk.hmcts.zephyr.automation.junit5.annotations.JiraEpic;
@@ -39,12 +35,12 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -76,14 +72,8 @@ class DraftCasefileDatabaseIntegrationTest extends BaseIntegrationTest {
     private static final Instant EXPECTED = Instant.parse("2026-10-01T12:00:00.123456Z");
     @Autowired
     private MockMvc mockMvc;
-    @Autowired
-    private EntityManager entityManager;
-    @Autowired
-    private PlatformTransactionManager transactionManager;
     @MockitoSpyBean
     private DraftCasefileRepository repository;
-    @MockitoSpyBean
-    private DraftCasefileAddResponseMapper mapper;
     @MockitoBean
     private LoggingService logging;
     @MockitoBean
@@ -100,31 +90,18 @@ class DraftCasefileDatabaseIntegrationTest extends BaseIntegrationTest {
     @Test
     @JiraStory("PO-10252")
     @JiraEpic("PO-6506")
-    void createsCommittedDraftWithUnchangedJsonDerivedDataAndAfterCommitLogs() throws Exception {
-        AtomicInteger committedReads = new AtomicInteger();
-        when(logging.personalDataAccessLogAsync(any())).thenAnswer(invocation -> {
-            PersonalDataProcessingLogDetails details = invocation.getArgument(0);
-            TransactionTemplate read = new TransactionTemplate(transactionManager);
-            read.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-            read.executeWithoutResult(transaction -> {
-                Long id = Long.valueOf(details.getIndividuals().getFirst().getIdentifier());
-                assertThat(repository.findById(id)).isPresent();
-                assertThat(details.getCreatedAt().toInstant()).isEqualTo(EXPECTED);
-                assertThat(details.getCreatedBy().getIdentifier()).isEqualTo("123");
-                committedReads.incrementAndGet();
-            });
-            return true;
-        });
-        // Explicit flush proves PostgreSQL mappings/constraints inside the actual service transaction.
-        doAnswer(invocation -> {
-            entityManager.flush();
-            return invocation.callRealMethod();
-        }).when(mapper).toResponse(any());
+    void createsCommittedDraftWithUnchangedJsonDerivedDataAndAuditLogs() throws Exception {
         JsonNode response = submit(validBody.replace("100.00", "arbitrary named string"));
-        assertThat(committedReads).hasValue(2);
-        verify(logging, times(2)).personalDataAccessLogAsync(any());
-        verify(clock).instant();
         Long id = response.get("draft_casefile_id").longValue();
+        var audit = ArgumentCaptor.forClass(PersonalDataProcessingLogDetails.class);
+        verify(logging, times(2)).personalDataAccessLogAsync(audit.capture());
+        assertThat(audit.getAllValues()).allSatisfy(details -> {
+            assertThat(details.getIndividuals()).singleElement().satisfies(identifier ->
+                assertThat(identifier.getIdentifier()).isEqualTo(id.toString()));
+            assertThat(details.getCreatedAt().toInstant()).isEqualTo(EXPECTED);
+            assertThat(details.getCreatedBy().getIdentifier()).isEqualTo("123");
+        });
+        verify(clock).instant();
         DraftCasefileEntity row = repository.findById(id).orElseThrow();
         assertThat(JSON.readTree(row.getCasefile()))
             .isEqualTo(JSON.readTree(validBody.replace("100.00", "arbitrary named string")).get("casefile"));
@@ -224,13 +201,13 @@ class DraftCasefileDatabaseIntegrationTest extends BaseIntegrationTest {
     @JiraEpic("PO-6506")
     void rollsBackSavedRowWhenPersistenceFails(boolean unavailable) throws Exception {
         doAnswer(invocation -> {
-            repository.saveAndFlush(invocation.getArgument(0));
+            mockingDetails(repository).getMockCreationSettings().getDefaultAnswer().answer(invocation);
             assertThat(repository.count()).isEqualTo(1);
             if (unavailable) {
                 throw new DataAccessResourceFailureException("Synthetic unavailable database");
             }
             throw new InvalidDataAccessResourceUsageException("Synthetic persistence failure");
-        }).when(repository).save(any());
+        }).when(repository).saveAndFlush(any());
         int expectedStatus = unavailable ? 503 : 500;
         String response = mockMvc.perform(post("/draft-casefiles")
                 .with(authentication(DraftCasefileHttpFixture.token((short) 1)))
@@ -254,7 +231,7 @@ class DraftCasefileDatabaseIntegrationTest extends BaseIntegrationTest {
     @Test
     @JiraStory("PO-10252")
     @JiraEpic("PO-6506")
-    void commitConstraintFailureRollsBackAndSuppressesAfterCommitLogging() throws Exception {
+    void constraintFailureRollsBackBeforeAudit() throws Exception {
         String body = validBody.replace("\"business_unit_id\":1", "\"business_unit_id\":2");
         mockMvc.perform(post("/draft-casefiles").with(authentication(DraftCasefileHttpFixture.token((short) 2)))
                 .contentType(MediaType.APPLICATION_JSON).content(body))
@@ -266,7 +243,7 @@ class DraftCasefileDatabaseIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     @JiraStory("PO-10252")
     @JiraEpic("PO-6506")
-    void loggingFailureStillReturnsCreatedWithCommittedRow(boolean throwsException, CapturedOutput output)
+    void loggingFailureReturns503AndRollsBackSubmission(boolean throwsException, CapturedOutput output)
         throws Exception {
         if (throwsException) {
             when(logging.personalDataAccessLogAsync(any()))
@@ -274,9 +251,12 @@ class DraftCasefileDatabaseIntegrationTest extends BaseIntegrationTest {
         } else {
             when(logging.personalDataAccessLogAsync(any())).thenReturn(false);
         }
-        JsonNode response = submit(validBody);
-        assertThat(repository.findById(response.get("draft_casefile_id").longValue())).isPresent();
-        verify(logging, times(2)).personalDataAccessLogAsync(any());
+        String response = DraftCasefileHttpFixture.pdplUnavailable(mockMvc.perform(post("/draft-casefiles")
+            .with(authentication(DraftCasefileHttpFixture.token((short) 1)))
+            .contentType(MediaType.APPLICATION_JSON).content(validBody)));
+        assertThat(repository.count()).isZero();
+        verify(logging).personalDataAccessLogAsync(any());
+        assertThat(response).doesNotContain("SYNTHETIC_PRIVATE_PUBLISHER_VALUE", "Synthetic address");
         assertThat(output).doesNotContain("SYNTHETIC_PRIVATE_PUBLISHER_VALUE", "Synthetic address");
     }
 

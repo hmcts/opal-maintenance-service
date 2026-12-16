@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
+import uk.gov.hmcts.opal.common.exception.DownstreamServiceUnavailableException;
 import uk.gov.hmcts.opal.event.DraftCasefileListPersonalDataEvent;
 import uk.gov.hmcts.opal.event.DraftCasefilePersonalDataEvent.Operation;
 import uk.gov.hmcts.opal.event.DraftCasefilePersonalDataEvent.ParticipantCategory;
@@ -25,7 +26,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -166,6 +167,7 @@ class DraftCasefilePersonalDataLoggingListenerTest {
     @ParameterizedTest
     @EnumSource(ParticipantCategory.class)
     void resubmissionLogsOnlyPresentCategory(ParticipantCategory category) {
+        when(logging.personalDataAccessLogAsync(any())).thenReturn(true);
         listener.onPersonalDataAccess(new DraftCasefilePersonalDataEvent(Operation.RESUBMISSION, 123L, 99L,
             null, Instant.EPOCH, java.util.Set.of(category)));
         verify(logging).personalDataAccessLogAsync(any());
@@ -186,15 +188,13 @@ class DraftCasefilePersonalDataLoggingListenerTest {
         appender.start();
         logger.addAppender(appender);
         try {
-            assertThatCode(() -> listener.onPersonalDataAccess(failedEvent)).doesNotThrowAnyException();
+            assertThatThrownBy(() -> listener.onPersonalDataAccess(failedEvent))
+                .isInstanceOf(DownstreamServiceUnavailableException.class).hasNoCause();
             ArgumentCaptor<PersonalDataProcessingLogDetails> details =
                 ArgumentCaptor.forClass(PersonalDataProcessingLogDetails.class);
-            verify(logging, times(4)).personalDataAccessLogAsync(details.capture());
-            assertThat(details.getAllValues()).extracting(PersonalDataProcessingLogDetails::getBusinessIdentifier)
-                .containsExactly(operationPrefix(operation) + "Respondent",
-                    operationPrefix(operation) + "Applicant / Beneficiary",
-                    operationPrefix(operation) + "Related parties", operationPrefix(operation) + "Minor Creditor");
-            assertThat(appender.list).hasSize(4).allSatisfy(entry -> {
+            verify(logging).personalDataAccessLogAsync(details.capture());
+            assertThat(details.getValue().getBusinessIdentifier()).isEqualTo(operationPrefix(operation) + "Respondent");
+            assertThat(appender.list).singleElement().satisfies(entry -> {
                 assertThat(entry.getFormattedMessage())
                     .startsWith("Draft Casefile personal data logging failed for role ")
                     .doesNotContain("SYNTHETIC", "192.0.2.1", "123", "99");
@@ -278,12 +278,12 @@ class DraftCasefilePersonalDataLoggingListenerTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void listPublisherFailurePreservesResultAndAttemptsEveryCategoryWithSafeDiagnostics(boolean throwsException) {
+    void listPublisherFailureStopsAuditWithSafeDiagnostics(boolean throwsException) {
         if (throwsException) {
-            when(logging.personalDataAccessLogAsync(any())).thenThrow(
+            when(logging.personalDataAccessLogAsync(any())).thenReturn(true).thenThrow(
                 new IllegalStateException("SYNTHETIC_PRIVATE_LIST_VALUE"));
         } else {
-            when(logging.personalDataAccessLogAsync(any())).thenReturn(false);
+            when(logging.personalDataAccessLogAsync(any())).thenReturn(true, false);
         }
         var listEvent = new DraftCasefileListPersonalDataEvent(99L, "192.0.2.1", Instant.EPOCH, Map.of(
             ParticipantCategory.RESPONDENT, List.of(123L, 456L),
@@ -294,9 +294,10 @@ class DraftCasefilePersonalDataLoggingListenerTest {
         appender.start();
         logger.addAppender(appender);
         try {
-            assertThatCode(() -> listener.onPersonalDataListAccess(listEvent)).doesNotThrowAnyException();
-            verify(logging, times(3)).personalDataAccessLogAsync(any());
-            assertThat(appender.list).hasSize(3).allSatisfy(entry -> {
+            assertThatThrownBy(() -> listener.onPersonalDataListAccess(listEvent))
+                .isInstanceOf(DownstreamServiceUnavailableException.class).hasNoCause();
+            verify(logging, times(2)).personalDataAccessLogAsync(any());
+            assertThat(appender.list).singleElement().satisfies(entry -> {
                 assertThat(entry.getFormattedMessage()).doesNotContain("SYNTHETIC", "192.0.2.1", "123", "99");
                 assertThat(entry.getThrowableProxy()).isNull();
             });

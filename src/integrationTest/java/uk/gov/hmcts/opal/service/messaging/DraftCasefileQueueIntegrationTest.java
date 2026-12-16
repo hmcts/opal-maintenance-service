@@ -45,9 +45,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
@@ -68,7 +68,7 @@ class DraftCasefileQueueIntegrationTest extends BaseIntegrationTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     @Autowired
     private MockMvc mockMvc;
-    @Autowired
+    @MockitoSpyBean
     private DraftCasefileRepository drafts;
     @Autowired
     private DraftCasefileQueuePublisher selectedPublisher;
@@ -133,23 +133,23 @@ class DraftCasefileQueueIntegrationTest extends BaseIntegrationTest {
     @Test
     @JiraStory("PO-10631")
     @JiraEpic("PO-10817")
-    void acceptedMessageSurvivesDatabaseCommitFailureWithoutAudit() throws Exception {
+    void acceptedMessageAndAuditCanSurviveLateDatabaseFailure() throws Exception {
         long id = submittedDraft();
         final var before = drafts.findById(id).orElseThrow();
         clearInvocations(logging);
         doAnswer(invocation -> {
-            invocation.callRealMethod();
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void beforeCommit(boolean readOnly) {
                     throw new IllegalStateException("Synthetic commit failure");
                 }
             });
-            return null;
-        }).when(publisher).publish(argThat(message -> message.draftCasefileId().equals(id)));
+            return mockingDetails(drafts).getMockCreationSettings()
+                .getDefaultAnswer().answer(invocation);
+        }).when(drafts).saveAndFlush(any());
         approve(id).andExpect(status().isInternalServerError());
         assertThat(drafts.findById(id).orElseThrow()).usingRecursiveComparison().isEqualTo(before);
-        verifyNoInteractions(logging);
+        verify(logging, times(2)).personalDataAccessLogAsync(any());
         assertMessage(sentMessage(id));
         verify(publisher, times(1)).publish(argThat(message -> message.draftCasefileId().equals(id)));
         assertNoReplay();

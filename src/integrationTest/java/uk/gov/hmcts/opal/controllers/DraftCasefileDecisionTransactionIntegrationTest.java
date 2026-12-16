@@ -4,6 +4,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.opal.service.DraftCasefileService;
 import uk.gov.hmcts.opal.mapper.DraftCasefileGetMapper;
@@ -27,7 +29,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -48,6 +53,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -113,7 +119,7 @@ class DraftCasefileDecisionTransactionIntegrationTest extends BaseIntegrationTes
         CountDownLatch reads = new CountDownLatch(2);
         AtomicInteger intercepted = new AtomicInteger();
         doAnswer(invocation -> {
-            Object result = org.mockito.Mockito.mockingDetails(repository).getMockCreationSettings()
+            Object result = mockingDetails(repository).getMockCreationSettings()
                 .getDefaultAnswer().answer(invocation);
             if (intercepted.incrementAndGet() <= 2) {
                 reads.countDown();
@@ -124,15 +130,14 @@ class DraftCasefileDecisionTransactionIntegrationTest extends BaseIntegrationTes
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             Callable<RuntimeException> writer = () -> {
-                SecurityContextHolder.getContext().setAuthentication(
-                    DraftCasefileHttpFixture.token((short) 1, CHECK_VALIDATE_DRAFT_CASEFILES));
+                authenticateChecker();
                 try {
                     service.updateDraftCasefile(id, request, "\"4\"");
                     return null;
                 } catch (RuntimeException exception) {
                     return exception;
                 } finally {
-                    SecurityContextHolder.clearContext();
+                    clearChecker();
                 }
             };
             var first = executor.submit(writer);
@@ -168,7 +173,7 @@ class DraftCasefileDecisionTransactionIntegrationTest extends BaseIntegrationTes
         final Map<String, Object> before = row(id);
         AtomicInteger flushes = new AtomicInteger();
         doAnswer(invocation -> {
-            Object saved = org.mockito.Mockito.mockingDetails(repository).getMockCreationSettings()
+            Object saved = mockingDetails(repository).getMockCreationSettings()
                 .getDefaultAnswer().answer(invocation);
             flushes.incrementAndGet();
             return saved;
@@ -185,50 +190,62 @@ class DraftCasefileDecisionTransactionIntegrationTest extends BaseIntegrationTes
     @Test
     @JiraStory("PO-10631")
     @JiraEpic("PO-10817")
-    void enclosingRollbackDiscardsDecisionAndAuditAfterSimulatedSend() throws Exception {
+    void enclosingRollbackDiscardsDecisionWithoutAuditOrSend() throws Exception {
         final long id = submittedDraft();
         final Map<String, Object> before = row(id);
         var request = new DraftCasefileUpdateRequest().businessUnitId((short) 1)
             .casefileStatus(CasefileStatusEnum.PUBLISHING_PENDING);
-        SecurityContextHolder.getContext().setAuthentication(
-                    DraftCasefileHttpFixture.token((short) 1, CHECK_VALIDATE_DRAFT_CASEFILES));
+        authenticateChecker();
         try {
             new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
                 assertThat(service.updateDraftCasefile(id, request, "\"4\"").version()).isEqualTo(5L);
-                verifyNoInteractions(logging);
+                verifyNoInteractions(publisher, logging);
                 transaction.setRollbackOnly();
             });
         } finally {
-            SecurityContextHolder.clearContext();
+            clearChecker();
         }
         assertThat(row(id)).isEqualTo(before);
-        verify(publisher).publish(argThat(message -> message.draftCasefileId().equals(id)));
-        verifyNoInteractions(logging);
+        verifyNoInteractions(publisher, logging);
     }
 
     @Test
     @JiraStory("PO-10631")
     @JiraEpic("PO-10817")
-    void failureBeforeCommitRollsBackDatabaseAndSuppressesAuditAfterSimulatedSend() throws Exception {
+    void lateFailureRollsBackDatabaseAfterAuditAndSimulatedSend() throws Exception {
         long id = submittedDraft();
         Map<String, Object> before = row(id);
         doAnswer(invocation -> {
-            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
-                new org.springframework.transaction.support.TransactionSynchronization() {
+            TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
                     @Override
                     public void beforeCommit(boolean readOnly) {
                         throw new IllegalStateException("Synthetic commit failure");
                     }
                 });
-            return null;
-        }).when(publisher).publish(argThat(message -> message.draftCasefileId().equals(id)));
+            return mockingDetails(repository).getMockCreationSettings()
+                .getDefaultAnswer().answer(invocation);
+        }).when(repository).saveAndFlush(any());
         mockMvc.perform(request(id, approvalBody())
 
             .with(authentication(DraftCasefileHttpFixture.token((short) 1, CHECK_VALIDATE_DRAFT_CASEFILES))))
             .andExpect(status().isInternalServerError());
         verify(publisher).publish(argThat(message -> message.draftCasefileId().equals(id)));
         assertThat(row(id)).isEqualTo(before);
-        verifyNoInteractions(logging);
+        verify(logging, times(2)).personalDataAccessLogAsync(any());
+    }
+
+    private static void authenticateChecker() {
+        SecurityContextHolder.getContext().setAuthentication(
+            DraftCasefileHttpFixture.token((short) 1, CHECK_VALIDATE_DRAFT_CASEFILES));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("192.0.2.1");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+    }
+
+    private static void clearChecker() {
+        SecurityContextHolder.clearContext();
+        RequestContextHolder.resetRequestAttributes();
     }
 
     private MockHttpServletRequestBuilder request(long id, ObjectNode body) {

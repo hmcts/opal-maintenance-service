@@ -148,6 +148,13 @@ not decorate the publisher, observe sends or change the consumer/transaction bou
 Browser request count, producer invocation, broker acceptance/redelivery and a
 published account are separate observations.
 
+Draft Casefile operations that access personal data submit their audit messages before
+responding or committing. A failed submission returns a correlated
+`503 downstream-service-unavailable` for HTTP requests and triggers broker redelivery
+during background publication. Approval sends its publication message only after
+its audit submissions succeed. Audit messages already accepted by the broker can
+remain if a later submission, publication send or database commit fails.
+
 ## Debug logging
 
 Logging defaults to INFO. To enable DEBUG for a particular logger, use these

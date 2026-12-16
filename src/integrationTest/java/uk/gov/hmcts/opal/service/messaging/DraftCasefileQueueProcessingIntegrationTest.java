@@ -97,13 +97,13 @@ class DraftCasefileQueueProcessingIntegrationTest extends BaseIntegrationTest {
     @Test
     @JiraStory("PO-10629")
     @JiraEpic("PO-10817")
-    void publishesRealGraphAndAuditsOnlyAfterCommit() {
+    void publishesRealGraphAfterAuditSubmission() {
         final var before = jdbc.queryForMap("SELECT * FROM draft_casefiles WHERE draft_casefile_id=1062901");
         when(logging.personalDataAccessLogAsync(any())).thenAnswer(invocation -> {
             var observer = new TransactionTemplate(transactionManager);
             observer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             String committedStatus = observer.execute(transaction -> status());
-            assertThat(committedStatus).isEqualTo("PUBLISHED");
+            assertThat(committedStatus).isEqualTo("PUBLISHING_PENDING");
             return true;
         });
         assertThat(processing.processPendingDraft(message))

@@ -1,7 +1,9 @@
 package uk.gov.hmcts.opal.support;
 
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.test.web.servlet.ResultActions;
 import uk.gov.hmcts.opal.authorisation.MaintenancePermission;
 import uk.gov.hmcts.opal.common.spring.security.OpalJwtAuthenticationToken;
 import uk.gov.hmcts.opal.common.user.authorisation.model.BusinessUnitUser;
@@ -19,6 +21,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import static org.hamcrest.Matchers.endsWith;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 public final class DraftCasefileHttpFixture {
 
     private DraftCasefileHttpFixture() {
@@ -26,6 +34,20 @@ public final class DraftCasefileHttpFixture {
 
     public static String requestBody() throws IOException {
         return new ClassPathResource("draft-casefile/minimal-request.json").getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    public static String pdplUnavailable(ResultActions result) throws Exception {
+        return result.andExpect(status().isServiceUnavailable())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(header().doesNotExist("ETag"))
+            .andExpect(jsonPath("$.type").value(endsWith("/downstream-service-unavailable")))
+            .andExpect(jsonPath("$.detail").value("The personal data logging queue is currently unavailable"))
+            .andExpect(jsonPath("$.operation_id").isNotEmpty())
+            .andExpect(jsonPath("$.draft_casefile_id").doesNotExist())
+            .andExpect(jsonPath("$.casefile").doesNotExist())
+            .andExpect(jsonPath("$.casefile_snapshot").doesNotExist())
+            .andExpect(jsonPath("$.summaries").doesNotExist())
+            .andReturn().getResponse().getContentAsString();
     }
 
     public static OpalJwtAuthenticationToken token(short businessUnitId) {
