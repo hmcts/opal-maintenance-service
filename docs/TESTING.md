@@ -1083,8 +1083,8 @@ migrated database. That behaviour is not fresh-database validation.
 
 The canonical database-owned entry point is `./gradlew dbUnitTest`. It is
 independent of Spring, JUnit, and backend integration-test fixtures. Docker is
-a prerequisite because the task owns the lifecycle of disposable PostgreSQL
-17 and Flyway containers. The target, migration, assertion, and cleanup rules
+a prerequisite because the task runs PostgreSQL 17, Flyway and pgTAP in
+disposable containers. The target, migration, assertion, and cleanup rules
 belong to the
 [DB-01 migration-safety contract](DATABASE_MIGRATIONS.md#db-01-fresh-database-contract).
 
@@ -1432,6 +1432,9 @@ The runner resolves `org.flywaydb:flyway-core` and
 and checks every native Flyway JSON response's `flywayVersion` against it. Missing,
 duplicate, mismatched or unsupported versions fail closed. Reports retain the
 resolved runtime version and selected image; no image override is supported.
+The disposable PostgreSQL image includes the CLI and Java runtime from that
+Flyway image. Each Flyway command runs inside its scenario's container with
+the selected migration directories mounted read-only.
 Native `validate` also requires JSON `validationSuccessful: true`; a zero process
 exit cannot hide a reported validation failure. The original JSON and diagnostic
 remain in the target receipts.
@@ -1511,12 +1514,26 @@ manifest/dependencies, `gradle/db-unit-test-profiles.gradle` and regression fixt
 `dbUnitTestProfileTest` checks the fixed profiles, failure aggregation and resolved
 runtime agreement without Docker; selection and compact-contract checks are also
 independent of Docker. `dbUnitTestFrameworkTest` runs automatically after a
-successful normal database task for shared changes or uncertain comparison
-evidence; direct invocation remains available. Unchanged trusted input can omit the native matrix, while
+successful normal database task when shared infrastructure changes or the
+comparison is uncertain. With a trusted comparison, application Java edits
+under `src/main/java/` still trigger full migration replay in both profiles.
+They skip the two native framework suites unless the same change also touches
+shared infrastructure or an unclassified database input. Direct invocation
+remains available. Unchanged trusted input can omit the native matrix, while
 fixed-profile/runtime, selector and compact-contract metadata regressions still
 run in the normal build.
 Unclassified paths under `src/main/resources/db/` or `src/dbUnitTest/` also force
 full replay; declare object-specific dependencies through `inputs`.
+
+On a local feature branch, run `./gradlew dbUnitTest` as usual. Gradle reads
+Git's local record of when the branch was created and checks changes since
+that commit, including staged, unstaged and new files. A controller-only
+change skips both framework suites. An edit to the runner or its Dockerfile
+runs both. Both profiles still run all fresh suites and all eligible migration
+upgrades. If Git cannot establish the starting commit, Gradle runs everything.
+This also applies on `master`, on a detached HEAD, and when checking out an
+existing remote feature without evidence of its original start. To run
+everything deliberately, use `-PdbUnitTestUpgradeMode=full` without a comparison ref.
 
 An explicit `dbUnitTestComparisonRef` takes priority over supported CI context.
 Use the immediate reviewed PR base, resolving it locally to a commit; the
