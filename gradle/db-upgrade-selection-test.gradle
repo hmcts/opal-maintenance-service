@@ -595,6 +595,34 @@ tasks.register('dbUnitTestSelectionTest') {
         git(f.repo,['update-ref','refs/remotes/origin/PR-432',f.base])
         assert select(f,[comparisonRef:null,environment:env]).fallbackReason.contains('source/target')
       }
+      check('Jenkins ACR workspace edit is isolated from pgTAP and real Docker input changes') {
+        def f = fixture()
+        write(f.repo,'.dockerignore','build/\n')
+        commit(f)
+        f.base = git(f.repo,['rev-parse','HEAD'])
+        git(f.repo,['update-ref','refs/remotes/origin/runner-base',f.base])
+        write(f.repo,'src/test/java/example/ServiceTest.java','class ServiceTest {}\n')
+        commit(f)
+        def env = [CHANGE_ID:'432',CHANGE_TARGET:'runner-base',OPAL_DB_PR_TARGET_SHA:f.base,
+                   GIT_COMMIT:git(f.repo,['rev-parse','HEAD'])]
+        def inJenkins = { select(f,[comparisonRef:null,environment:env]) }
+        write(f.repo,'.dockerignore','build/\n.gradle/\n')
+        def result = inJenkins()
+        assert result.mode == 'affected' && result.selected.empty && !result.frameworkTestsRequired
+        assert result.changedPaths == ['src/test/java/example/ServiceTest.java']
+        assert select(f).frameworkTestsRequired
+        f.scenarios[0].inputs = ['.dockerignore']
+        assert inJenkins().frameworkTestsRequired
+        f.scenarios[0].inputs = []
+        write(f.repo,'docker/.dockerignore','new database image input\n')
+        assert inJenkins().frameworkTestsRequired
+        new File(f.repo,'docker/.dockerignore').delete()
+        git(f.repo,['add','.dockerignore'])
+        assert inJenkins().frameworkTestsRequired
+        commit(f)
+        env.GIT_COMMIT = git(f.repo,['rev-parse','HEAD'])
+        assert inJenkins().frameworkTestsRequired
+      }
       ['--all','HEAD~1','HEAD^{tree}','foo..bar','foo;touch bad','refs/heads/x\nHEAD'].each { ref ->
         check("reject malicious ref ${ref.inspect()}") { def f = fixture(); rejects { select(f,[comparisonRef:ref]) } }
       }
