@@ -1544,9 +1544,13 @@ untracked changes, deletions and both sides of renames. GitHub merge checkouts
 require `GITHUB_EVENT_NAME=pull_request`, a readable `GITHUB_EVENT_PATH` with
 `pull_request.base.sha` and `head.sha`, and `GITHUB_SHA` equal to tested HEAD.
 The tested revision must be that head or its exact two-parent base/head merge
-checkout. Jenkins requires `CHANGE_ID`, `CHANGE_TARGET` naming the immediate
-PR target, and `GIT_COMMIT` equal to tested HEAD. Its local branch or
-`origin` remote-tracking target must resolve to one unambiguous commit. Ensure
+checkout. For PR builds Jenkins fetches the immediate `CHANGE_TARGET` from
+`origin` before running checks and records its SHA in `OPAL_DB_PR_TARGET_SHA`.
+The local target refs must resolve to one commit matching that SHA. Gradle
+verifies tested HEAD against `GIT_COMMIT` or, when absent, the PR head ref
+that Jenkins checked out (`refs/remotes/origin/PR-<CHANGE_ID>`). A failed
+fetch or a conflicting identity requires full verification. The Jenkins console
+records the framework decision and reason for each database profile. Ensure
 checkout history and the immediate base are available locally before invoking
 Gradle; otherwise use full mode and retain the fallback evidence.
 No implicit fetch occurs. Missing refs, shallow or
