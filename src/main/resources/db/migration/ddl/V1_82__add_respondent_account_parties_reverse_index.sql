@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_71__add_respondent_account_parties_reverse_index.sql
+ * MODULE      : V1_82__add_respondent_account_parties_reverse_index.sql
  *
  * DESCRIPTION : Index typed reverse lookups from a Respondent party or Applicant
  *               creditor account to its case.

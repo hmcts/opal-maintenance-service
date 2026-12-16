@@ -10,16 +10,21 @@
  * Date        Author        Ticket        Nature of Change
  * ----------  ------------  ------------  ----------------------------------------
  * 03/10/2026  Chris Larkin  PO-10656      Initial pgTAP test suite.
+ * 09/12/2026  Senna Semakula-Buuza  PO-12604  Verify Applicant-only uniqueness.
  * 11/12/2026  Kamil Abdulsalam  PO-12573  Verify the typed reverse index and lookup paths.
  */
--- OPAL-DB-UPGRADE {"id":"respondent_account_parties.reverse_index","candidate":"ddl/V1_71__add_respondent_account_parties_reverse_index.sql","scope":"both","data":"migration-created-only","inputs":["src/main/resources/db/migration/ddl/V1_6__create_business_units_table.sql","src/main/resources/db/migration/ddl/V1_9__create_major_creditors_table.sql","src/main/resources/db/migration/ddl/V1_11__create_maintenance_applications_table.sql","src/main/resources/db/migration/data/allEnvs/V1_12__insert_maintenance_applications_reference_data.sql","src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_26__create_respondent_accounts_table.sql","src/main/resources/db/migration/ddl/V1_27__create_creditor_accounts_table.sql","src/main/resources/db/migration/ddl/V1_28__create_respondent_account_parties_table.sql"],"contract":{"type":"data","objects":{"created":[],"replaced":[]},"preserve":{"rows":["public.respondent_account_parties","public.respondent_accounts"],"tables":["public.respondent_accounts"],"routines":[],"enums":["public.t_association_type_enum"],"sequences":["public.respondent_account_party_id_seq"]},"assertion":"respondent_account_parties.reverse_index","custom":{"verify":"owner"}}}
+-- OPAL-DB-UPGRADE {"id":"respondent_account_parties.reverse_index","candidate":"ddl/V1_82__add_respondent_account_parties_reverse_index.sql","scope":"both","data":"migration-created-only","inputs":["src/main/resources/db/migration/ddl/V1_6__create_business_units_table.sql","src/main/resources/db/migration/ddl/V1_9__create_major_creditors_table.sql","src/main/resources/db/migration/ddl/V1_11__create_maintenance_applications_table.sql","src/main/resources/db/migration/data/allEnvs/V1_12__insert_maintenance_applications_reference_data.sql","src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_26__create_respondent_accounts_table.sql","src/main/resources/db/migration/ddl/V1_27__create_creditor_accounts_table.sql","src/main/resources/db/migration/ddl/V1_28__create_respondent_account_parties_table.sql"],"contract":{"type":"data","objects":{"created":[],"replaced":[]},"preserve":{"rows":["public.respondent_account_parties","public.respondent_accounts"],"tables":["public.respondent_accounts"],"routines":[],"enums":["public.t_association_type_enum"],"sequences":["public.respondent_account_party_id_seq"]},"assertion":"respondent_account_parties.reverse_index","custom":{"verify":"owner"}}}
+
+-- OPAL-DB-UPGRADE {"id":"respondent_account_parties.applicant_uniqueness","candidate":"ddl/V1_69__add_respondent_account_parties_applicant_unique_index.sql","scope":"both","data":"approved-synthetic","inputs":["src/main/resources/db/migration/data/allEnvs/V1_12__insert_maintenance_applications_reference_data.sql","src/main/resources/db/migration/ddl/V1_6__create_business_units_table.sql","src/main/resources/db/migration/ddl/V1_11__create_maintenance_applications_table.sql","src/main/resources/db/migration/ddl/V1_26__create_respondent_accounts_table.sql","src/main/resources/db/migration/ddl/V1_28__create_respondent_account_parties_table.sql","src/main/resources/db/migration/ddl/V1_57__create_p_insert_respondent_account_parties_procedure.sql","src/main/resources/db/migration/ddl/V1_64__create_p_process_draft_casefiles_procedure.sql"],"contract":{"type":"data","objects":{"created":[],"replaced":[]},"preserve":{"rows":["public.respondent_account_parties","public.respondent_accounts","public.business_units"],"tables":["public.respondent_accounts","public.business_units"],"routines":["public.p_insert_respondent_account_parties(bigint,bigint,public.t_association_type_enum)","public.p_process_draft_casefiles(bigint)"],"enums":["public.t_association_type_enum"],"sequences":["public.respondent_account_party_id_seq"]},"assertion":"respondent_account_parties.applicant_uniqueness","custom":{"prepare":"src/dbUnitTest/upgradeCases/respondent_account_parties_applicant_uniqueness_prepare.sql","verify":"src/dbUnitTest/upgradeCases/respondent_account_parties_applicant_uniqueness_verify.sql"}}}
+-- Approved data scenario: PO-12604 AC4, approved Step 4 plan on 9 December 2026.
+-- One synthetic predecessor Respondent with three typed links, including one Applicant.
 
 -- PO-10656: V1_28__create_respondent_account_parties_table.sql
 -- DB-04 contract: columns, comments, owned enum/sequence, defaults, keys and indexes;
 -- required/nullable fields, boundaries, generated IDs and native integrity failures.
 -- DB-01 fresh path: applicable. This is initial-schema delivery before account use.
 -- The PO-10656 initial-schema exception applied to V1_28 only.
--- PO-12573 verifies V1_71 on both fresh and immediate-predecessor targets.
+-- PO-12573 verifies V1_82 on both fresh and immediate-predecessor targets.
 -- associated_account_id is deliberately polymorphic; p_insert_respondent_account_parties is out of scope.
 \set ON_ERROR_STOP on
 \ir ../support/upgrade_contract.sql
@@ -27,6 +32,19 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
 SET LOCAL search_path = public, pg_temp;
 SET LOCAL TIME ZONE 'UTC';
+\if :{?opal_assertion_group}
+\else
+    \set opal_assertion_group respondent_account_parties.current
+\endif
+SELECT :'opal_assertion_group' IN ('respondent_account_parties.current',
+    'respondent_account_parties.applicant_uniqueness',
+    'respondent_account_parties.reverse_index') AS valid_rap_group,
+    :'opal_assertion_group' <> 'respondent_account_parties.applicant_uniqueness' AS has_reverse_index
+\gset
+\if :valid_rap_group
+\else
+    DO $group$ BEGIN RAISE EXCEPTION 'Unknown Respondent Account Parties assertion group'; END; $group$;
+\endif
 \if :is_verify
 -- -----------------------------------------------------------------------------
 -- Scenario: Verify the exact index addition over the migrated predecessor state.
@@ -35,7 +53,7 @@ SET LOCAL TIME ZONE 'UTC';
 -- -----------------------------------------------------------------------------
 SELECT plan(2);
 SELECT is(pg_temp.opal_contract_load(:'opal_contract_json'::jsonb,
-              'respondent_account_parties.reverse_index', '1.71', :'opal_predecessor_version')->'snapshot',
+              'respondent_account_parties.reverse_index', '1.82', :'opal_predecessor_version')->'snapshot',
           pg_temp.opal_contract_snapshot(:'opal_contract_json'::jsonb),
           'original association rows, referenced table, enum and sequence are preserved');
 SELECT results_eq(
@@ -50,7 +68,11 @@ SELECT results_eq(
               'CREATE INDEX respondent_account_parties_respondent_account_id_idx ON public.respondent_account_parties USING btree (respondent_account_id)'::text)$$,
     'both reverse and forward indexes have their expected definitions after upgrade');
 \else
-SELECT plan(38);
+\if :has_reverse_index
+SELECT plan(46);
+\else
+SELECT plan(39);
+\endif
 DO $fixture$
 BEGIN
     IF EXISTS (SELECT 1 FROM public.business_units WHERE business_unit_id IN (32061, 32062)
@@ -78,13 +100,15 @@ CREATE TEMP TABLE cv_application AS SELECT min(application_id) AS application_id
     FROM public.maintenance_applications;
 CREATE TEMP TABLE cv_cases AS WITH inserted AS (
  INSERT INTO public.respondent_accounts(business_unit_id, account_number, application_id, account_balance, orders_balance, orders_amount, payment_period, total_arrears, account_status, last_movement_date, date_arrears_last_updated, allow_cheques, cheque_clearance_period, credit_trans_clearance_period, casefile_type, interest_flag, indexation, payment_arrangement, version_number)
- SELECT 32061, fixture.account_number, application_id, 0, 0, 0, 'Weekly', 0, 'L',
+ SELECT fixture.unit_id, fixture.account_number, application_id, 0, 0, 0, 'Weekly', 0, 'L',
         TIMESTAMP '2026-01-01 12:00:00', TIMESTAMP '2026-01-01 12:00:00',
         true, 10, 0, 'REMO In', false, 'None', 'Court', 1
- FROM cv_application CROSS JOIN (VALUES ('CV-RESPONDENT'), ('CV-SECOND'), ('CV-OTHER')) fixture(account_number)
- RETURNING respondent_account_id, account_number
-) SELECT respondent_account_id, account_number FROM inserted;
+ FROM cv_application CROSS JOIN (VALUES (32061, 'CV-RESPONDENT'), (32062, 'CV-SECOND'),
+    (32061, 'CV-OTHER')) fixture(unit_id, account_number)
+ RETURNING respondent_account_id, account_number, business_unit_id
+) SELECT respondent_account_id, account_number, business_unit_id FROM inserted;
 CREATE TEMP VIEW cv_respondent AS SELECT respondent_account_id FROM cv_cases WHERE account_number = 'CV-RESPONDENT';
+CREATE TEMP VIEW cv_other AS SELECT respondent_account_id FROM cv_cases WHERE account_number = 'CV-SECOND';
 CREATE TEMP TABLE cv_central (id bigint PRIMARY KEY);
 
 -- -----------------------------------------------------------------------------
@@ -133,15 +157,18 @@ SELECT is((SELECT jsonb_agg(jsonb_build_array(r.relname::text, am.amname::text,
         i.indisunique, i.indisprimary, i.indisvalid, i.indisready, i.indnkeyatts, i.indnatts,
         ARRAY(SELECT pg_get_indexdef(i.indexrelid, k, true)
               FROM generate_series(1, i.indnkeyatts) k),
-        i.indpred IS NULL, i.indexprs IS NULL, i.indnullsnotdistinct)
+        pg_get_expr(i.indpred, i.indrelid), i.indexprs IS NULL, i.indnullsnotdistinct)
         ORDER BY r.relname::text COLLATE "C")
     FROM pg_index i JOIN pg_class r ON r.oid = i.indexrelid
     JOIN pg_am am ON am.oid = r.relam WHERE i.indrelid = 'public.respondent_account_parties'::regclass),
-    '[
-        ["rap_association_type_associated_account_id_idx","btree",false,false,true,true,2,2,["association_type","associated_account_id"],true,true,false],
-        ["respondent_account_parties_pk","btree",true,true,true,true,1,1,["respondent_account_party_id"],true,true,false],
-        ["respondent_account_parties_respondent_account_id_idx","btree",false,false,true,true,1,1,["respondent_account_id"],true,true,false]
-    ]'::jsonb,
+    (CASE WHEN :'opal_assertion_group' = 'respondent_account_parties.applicant_uniqueness'
+        THEN '[]'::jsonb ELSE '[
+        ["rap_association_type_associated_account_id_idx","btree",false,false,true,true,2,2,["association_type","associated_account_id"],null,true,false]
+    ]'::jsonb END || '[
+        ["respondent_account_parties_applicant_respondent_account_id_idx","btree",true,false,true,true,1,1,["respondent_account_id"],"(association_type = ''Applicant''::t_association_type_enum)",true,false],
+        ["respondent_account_parties_pk","btree",true,true,true,true,1,1,["respondent_account_party_id"],null,true,false],
+        ["respondent_account_parties_respondent_account_id_idx","btree",false,false,true,true,1,1,["respondent_account_id"],null,true,false]
+    ]'::jsonb),
     'exact indexes, ordered keys, uniqueness and valid ready btree properties');
 SELECT is(pg_get_serial_sequence('public.respondent_account_parties', 'respondent_account_party_id'),
     'public.respondent_account_party_id_seq', 'sequence is owned by the identifier column');
@@ -178,9 +205,12 @@ SELECT lives_ok($sql$WITH inserted AS (INSERT INTO public.respondent_account_par
     (respondent_account_id, associated_account_id, association_type)
     SELECT respondent_account_id, -990061, 'Respondent' FROM cv_respondent
     RETURNING respondent_account_party_id) INSERT INTO cv_subject SELECT respondent_account_party_id FROM inserted$sql$, 'Respondent association accepts absent polymorphic target');
+SELECT is((SELECT count(*) FROM public.respondent_account_parties
+    WHERE respondent_account_id = (SELECT respondent_account_id FROM cv_respondent)
+      AND association_type = 'Applicant'), 0::bigint, 'zero Applicant links are valid');
 SELECT lives_ok($sql$WITH inserted AS (INSERT INTO public.respondent_account_parties
     (respondent_account_id, associated_account_id, association_type)
-    SELECT respondent_account_id, -990061, 'Applicant' FROM cv_cases WHERE account_number = 'CV-SECOND'
+    SELECT respondent_account_id, -990061, 'Applicant' FROM cv_respondent
     RETURNING respondent_account_party_id) INSERT INTO cv_second SELECT respondent_account_party_id FROM inserted$sql$, 'Applicant association accepts absent polymorphic target');
 SELECT lives_ok($sql$WITH inserted AS (INSERT INTO public.respondent_account_parties
     (respondent_account_id, associated_account_id, association_type)
@@ -196,20 +226,23 @@ SELECT is((SELECT count(DISTINCT id) FROM (SELECT id FROM cv_subject UNION ALL
 -- reuse its numeric ID. A third Respondent case uses a different target.
 -- Expected: Only the captured relationship IDs and corresponding case IDs match.
 -- -----------------------------------------------------------------------------
+\if :has_reverse_index
 CREATE TEMP TABLE cv_extra_links AS WITH inserted AS (
     INSERT INTO public.respondent_account_parties (respondent_account_id, associated_account_id, association_type)
-    SELECT c.respondent_account_id, fixture.target_id, 'Respondent'
-    FROM (VALUES ('CV-SECOND', -990061), ('CV-OTHER', -990062)) fixture(account_number, target_id)
+    SELECT c.respondent_account_id, fixture.target_id, fixture.link_type::public.t_association_type_enum
+    FROM (VALUES ('CV-SECOND', -990061, 'Respondent'), ('CV-OTHER', -990062, 'Respondent'),
+        ('CV-OTHER', -990061, 'Applicant')) fixture(account_number, target_id, link_type)
     JOIN cv_cases c USING (account_number)
-    RETURNING respondent_account_party_id AS id, respondent_account_id
-) SELECT inserted.id, c.account_number FROM inserted JOIN cv_cases c USING (respondent_account_id);
+    RETURNING respondent_account_party_id AS id, respondent_account_id, association_type
+) SELECT inserted.id, c.account_number, inserted.association_type
+  FROM inserted JOIN cv_cases c USING (respondent_account_id);
 
 -- -----------------------------------------------------------------------------
 -- Scenario: Reapplying the DDL directly encounters its already-installed name.
 -- Setup: Execute the mounted migration inside pgTAP's guarded subtransaction.
 -- Expected: PostgreSQL raises 42P07; the index and the typed fixture rows remain usable.
 -- -----------------------------------------------------------------------------
-SELECT throws_ok(pg_read_file('/tmp/opal-db-migrations/ddl/V1_71__add_respondent_account_parties_reverse_index.sql'),
+SELECT throws_ok(pg_read_file('/tmp/opal-db-migrations/ddl/V1_82__add_respondent_account_parties_reverse_index.sql'),
     '42P07', NULL, 'same-name reverse index makes manual reapplication fail');
 SELECT ok(indisvalid AND indisready AND NOT indisunique, 'reverse index remains usable after DDL failure')
     FROM pg_index WHERE indexrelid = 'public.rap_association_type_associated_account_id_idx'::regclass;
@@ -225,16 +258,18 @@ SELECT results_eq(
     $$SELECT * FROM pg_temp.reverse_lookup('Respondent', -990061) ORDER BY id$$,
     $$SELECT id, respondent_account_id FROM cv_subject CROSS JOIN cv_respondent
       UNION ALL SELECT id, respondent_account_id FROM cv_extra_links JOIN cv_cases USING (account_number)
-      WHERE account_number = 'CV-SECOND' ORDER BY id$$,
+      WHERE account_number = 'CV-SECOND' AND association_type = 'Respondent' ORDER BY id$$,
     'Respondent lookup returns both cases sharing the typed key');
 SELECT results_eq(
-    $$SELECT * FROM pg_temp.reverse_lookup('Applicant', -990061)$$,
-    $$SELECT id, respondent_account_id FROM cv_second CROSS JOIN cv_cases WHERE account_number = 'CV-SECOND'$$,
+    $$SELECT * FROM pg_temp.reverse_lookup('Applicant', -990061) ORDER BY id$$,
+    $$SELECT id, respondent_account_id FROM cv_second CROSS JOIN cv_respondent
+      UNION ALL SELECT id, respondent_account_id FROM cv_extra_links JOIN cv_cases USING (account_number)
+      WHERE account_number = 'CV-OTHER' AND association_type = 'Applicant' ORDER BY id$$,
     'Applicant lookup isolates the same numeric ID from the other types');
 SELECT results_eq(
     $$SELECT * FROM pg_temp.reverse_lookup('Respondent', -990062)$$,
     $$SELECT id, respondent_account_id FROM cv_extra_links JOIN cv_cases USING (account_number)
-      WHERE account_number = 'CV-OTHER'$$,
+      WHERE account_number = 'CV-OTHER' AND association_type = 'Respondent'$$,
     'Respondent lookup distinguishes the second target ID');
 SELECT is_empty($$SELECT * FROM pg_temp.reverse_lookup('Respondent', -990063)$$,
     'absent target returns no association');
@@ -242,8 +277,10 @@ SELECT results_eq(
     $$SELECT respondent_account_party_id FROM public.respondent_account_parties
       WHERE respondent_account_id = (SELECT respondent_account_id FROM cv_respondent)
       ORDER BY respondent_account_party_id$$,
-    $$SELECT id FROM cv_subject UNION ALL SELECT id FROM cv_central ORDER BY id$$,
+    $$SELECT id FROM cv_subject UNION ALL SELECT id FROM cv_second
+      UNION ALL SELECT id FROM cv_central ORDER BY id$$,
     'case-ID lookup still returns every association for the first case');
+\endif
 
 -- -----------------------------------------------------------------------------
 -- Scenario: Each column preserves its declared NULL contract.
@@ -266,7 +303,8 @@ SELECT throws_ok($sql$UPDATE public.respondent_account_parties SET association_t
 -- -----------------------------------------------------------------------------
 SELECT lives_ok($sql$UPDATE public.respondent_account_parties SET association_type = 'Respondent'
  WHERE respondent_account_party_id = (SELECT id FROM cv_subject)$sql$, 'association_type accepts Respondent');
-SELECT lives_ok($sql$UPDATE public.respondent_account_parties SET association_type = 'Applicant'
+SELECT lives_ok($sql$UPDATE public.respondent_account_parties SET association_type = 'Applicant',
+     respondent_account_id = (SELECT respondent_account_id FROM cv_other)
  WHERE respondent_account_party_id = (SELECT id FROM cv_subject)$sql$, 'association_type accepts Applicant');
 SELECT lives_ok($sql$UPDATE public.respondent_account_parties SET association_type = 'Central Authority'
  WHERE respondent_account_party_id = (SELECT id FROM cv_subject)$sql$, 'association_type accepts Central Authority');
@@ -274,6 +312,47 @@ SELECT throws_ok($sql$UPDATE public.respondent_account_parties SET association_t
  WHERE respondent_account_party_id = (SELECT id FROM cv_subject)$sql$, '22P02', NULL, 'association_type rejects unsupported value');
 
 -- -----------------------------------------------------------------------------
+-- Scenario: Applicant-only uniqueness applies to INSERT and role-changing UPDATE.
+-- Setup: The first Respondent already has one Applicant and one Central Authority link.
+-- Expected: Duplicate writes fail with 23505 and preserve the original association rows.
+-- -----------------------------------------------------------------------------
+CREATE FUNCTION pg_temp.cv_duplicate_index() RETURNS text LANGUAGE plpgsql AS $function$
+DECLARE index_name text;
+BEGIN
+    INSERT INTO public.respondent_account_parties
+        (respondent_account_id, associated_account_id, association_type)
+    SELECT respondent_account_id, -990061, 'Applicant' FROM cv_respondent;
+    RETURN NULL;
+EXCEPTION WHEN unique_violation THEN
+    GET STACKED DIAGNOSTICS index_name = CONSTRAINT_NAME;
+    RETURN index_name;
+END;
+$function$;
+
+SELECT throws_ok($sql$INSERT INTO public.respondent_account_parties
+    (respondent_account_id, associated_account_id, association_type)
+    SELECT respondent_account_id, -990061, 'Applicant' FROM cv_respondent$sql$,
+    '23505', NULL, 'same Applicant target is rejected on the same Respondent');
+SELECT throws_ok($sql$INSERT INTO public.respondent_account_parties
+    (respondent_account_id, associated_account_id, association_type)
+    SELECT respondent_account_id, -990062, 'Applicant' FROM cv_respondent$sql$,
+    '23505', NULL, 'different Applicant target is rejected on the same Respondent');
+SELECT is(pg_temp.cv_duplicate_index(), 'respondent_account_parties_applicant_respondent_account_id_idx',
+    'native duplicate diagnostic identifies the Applicant-only index');
+SELECT throws_ok($sql$UPDATE public.respondent_account_parties SET association_type = 'Applicant'
+    WHERE respondent_account_party_id = (SELECT id FROM cv_central)$sql$,
+    '23505', NULL, 'role change cannot create a second Applicant');
+SELECT is((SELECT association_type::text FROM public.respondent_account_parties
+    WHERE respondent_account_party_id = (SELECT id FROM cv_central)),
+    'Central Authority', 'rejected update preserves the original role');
+SELECT is((SELECT count(*) FROM public.respondent_account_parties
+    WHERE respondent_account_id = (SELECT respondent_account_id FROM cv_respondent)
+      AND association_type = 'Applicant'), 1::bigint, 'rejected writes leave exactly one Applicant');
+SELECT lives_ok($sql$INSERT INTO public.respondent_account_parties
+    (respondent_account_id, associated_account_id, association_type)
+    SELECT respondent_account_id, -990061, 'Applicant' FROM cv_other$sql$,
+    'same Applicant target is valid on a different Respondent');
+
 -- Scenario: respondent_account_id enforces the declared parent relationship.
 -- Setup: Use a captured synthetic parent and prove the missing key is absent.
 -- Expected: Valid reference succeeds; missing reference and deletion of the referenced parent fail with 23503.
@@ -287,14 +366,14 @@ SELECT throws_ok($sql$UPDATE public.respondent_account_parties SET respondent_ac
 SELECT throws_ok($sql$DELETE FROM public.respondent_accounts WHERE respondent_account_id = (SELECT respondent_account_id FROM cv_respondent)$sql$, '23503', NULL, 'respondent_account_id prevents deletion of the referenced synthetic parent');
 
 -- -----------------------------------------------------------------------------
--- Scenario: The association table enforces its PK without inventing scoped uniqueness.
+-- Scenario: The association table enforces its PK and allows repeated Central Authority links.
 -- Setup: Attempt a duplicate ID, then insert a repeated association with a generated ID.
 -- Expected: The ID collision fails 23505; the repeated association succeeds.
 -- -----------------------------------------------------------------------------
 SELECT throws_ok($sql$UPDATE public.respondent_account_parties SET respondent_account_party_id = (SELECT id FROM cv_subject)
  WHERE respondent_account_party_id = (SELECT id FROM cv_second)$sql$, '23505', NULL, 'duplicate association primary key rejected');
 SELECT lives_ok($sql$INSERT INTO public.respondent_account_parties(respondent_account_id, associated_account_id, association_type)
- SELECT respondent_account_id, -990061, 'Central Authority' FROM cv_respondent$sql$, 'no undeclared uniqueness rule on repeated associations');
+ SELECT respondent_account_id, -990061, 'Central Authority' FROM cv_respondent$sql$, 'repeated Central Authority links remain valid');
 
 -- -----------------------------------------------------------------------------
 -- Scenario: Association identifiers retain native BIGINT input validation.
