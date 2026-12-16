@@ -6,7 +6,7 @@
  * CHANGE HISTORY:
  * Date        Author                Ticket    Nature of Change
  * ----------  --------------------  --------  ---------------------------------
- * 16/12/2026  Senna Semakula-Buuza   PO-11806  Create the Applicant account header view.
+ * 16/12/2026  Senna Semakula-Buuza  PO-11806  Create the Applicant account header view.
  */
 
 CREATE VIEW public.v_applicant_accounts_header AS
