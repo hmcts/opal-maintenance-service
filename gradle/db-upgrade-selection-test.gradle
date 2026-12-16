@@ -416,6 +416,7 @@ tasks.register('dbUnitTestSelectionTest') {
         assert missingBaseResult.mode == 'full'
         assert missingBaseResult.selected*.id == f.scenarios*.id
         assert missingBaseResult.fallbackReason
+        assert missingBaseResult.frameworkTestsRequired
       }
       check('full mode and absent context') {
         def f = fixture()
@@ -699,6 +700,7 @@ tasks.register('dbUnitTestSelectionTest') {
       }
       check('missing context records unavailable comparison and validates HEAD bytes') {
         def f = fixture()
+        git(f.repo,['checkout','--detach','HEAD'])
         def result = select(f,[comparisonRef:null])
         assert result.mode == 'full'
         assert result.historyValidation.headSha == git(f.repo,['rev-parse','HEAD'])
@@ -719,6 +721,71 @@ tasks.register('dbUnitTestSelectionTest') {
       check('shared runner changes require framework tests') {
         def f = fixture(); write(f.repo,'gradle/db-unit-test.gradle','changed runner\n')
         assert select(f).frameworkTestsRequired
+      }
+      check('application Java retains full replay and skips framework tests only with known impact') {
+        def f = fixture()
+        write(f.repo,'src/main/java/example/ExampleController.java','class ExampleController {}\n')
+        commit(f)
+        ['affected','full'].each { mode ->
+          def result = select(f,[mode:mode])
+          assert result.mode == 'full'
+          assert result.selected*.id == f.scenarios*.id
+          assert !result.frameworkTestsRequired
+        }
+        assert !select(f,[comparisonRef:null]).frameworkTestsRequired
+        write(f.repo,'src/dbUnitTest/unclassified.sql','-- new database input\n')
+        assert select(f).frameworkTestsRequired
+      }
+      check('a runner edit alongside application Java still requires framework tests') {
+        def f = fixture()
+        write(f.repo,'src/main/java/example/ExampleService.java','class ExampleService {}\n')
+        write(f.repo,'gradle/db-unit-test.gradle','changed runner\n')
+        assert select(f).frameworkTestsRequired
+      }
+      check('local branch creation covers commits, index, worktree and new files') {
+        def f = fixture()
+        write(f.repo,'src/main/java/example/Controller.java','class Controller {}\n')
+        commit(f)
+        write(f.repo,'README.md','staged\n')
+        git(f.repo,['add','README.md'])
+        write(f.repo,'src/dbUnitTest/old_pgtap_tests.sql','updated suite\n')
+        write(f.repo,'notes.txt','local notes\n')
+        def result = select(f,[comparisonRef:null])
+        assert result.context == 'local branch creation'
+        assert result.baseSha == f.base && result.baseSha != result.testedSourceSha
+        assert result.changedPaths == ['README.md','notes.txt','src/dbUnitTest/old_pgtap_tests.sql','src/main/java/example/Controller.java']
+        assert !result.frameworkTestsRequired && result.selected*.id == f.scenarios*.id
+        write(f.repo,'gradle/db-unit-test.gradle','changed runner\n')
+        assert select(f,[comparisonRef:null]).frameworkTestsRequired
+        commit(f)
+        assert select(f,[comparisonRef:null]).frameworkTestsRequired
+      }
+      check('implicit local comparison keeps all upgrades and explicit overrides keep priority') {
+        def f = fixture()
+        def local = select(f,[comparisonRef:null])
+        assert local.mode == 'full' && local.selected*.id == f.scenarios*.id && !local.frameworkTestsRequired
+        assert select(f).selected.empty
+        assert select(f,[comparisonRef:null,mode:'full']).frameworkTestsRequired
+        assert select(f,[comparisonRef:'unavailable']).frameworkTestsRequired
+      }
+      check('CI, detached HEAD, missing creation history and default branch require framework tests') {
+        def f = fixture()
+        [[CI:'true'],[JENKINS_URL:'jenkins'],[GITHUB_ACTIONS:'true']].each { env ->
+          assert select(f,[comparisonRef:null,environment:env]).frameworkTestsRequired
+        }
+        git(f.repo,['checkout','--detach','HEAD'])
+        assert select(f,[comparisonRef:null]).frameworkTestsRequired
+        git(f.repo,['checkout','selection-feature'])
+        git(f.repo,['reflog','expire','--expire=all','refs/heads/selection-feature'])
+        assert select(f,[comparisonRef:null]).frameworkTestsRequired
+        git(f.repo,['checkout','--no-track','-b','master'])
+        assert select(f,[comparisonRef:null]).frameworkTestsRequired
+      }
+      check('checkout of an existing remote feature cannot mask earlier changes') {
+        def f = fixture()
+        git(f.repo,['update-ref','refs/remotes/origin/published',f.base])
+        git(f.repo,['checkout','--no-track','-b','published','origin/published'])
+        assert select(f,[comparisonRef:null]).frameworkTestsRequired
       }
       check('owner-only changes do not require framework tests') {
         def f = fixture(); write(f.repo,'src/dbUnitTest/old_pgtap_tests.sql','changed assertions\n')
@@ -766,6 +833,7 @@ tasks.register('dbUnitTestSelectionTest') {
       }
       check('new appended working candidate remains allowed without comparison') {
         def f = fixture()
+        git(f.repo,['checkout','--detach','HEAD'])
         write(f.repo,'src/main/resources/db/migration/ddl/V1_2__appended.sql','appended working candidate\n')
         f.scenarios.add([id:'fixture.appended',candidate:'ddl/V1_2__appended.sql',owner:f.scenarios[0].owner,inputs:[]])
         def result = select(f,[comparisonRef:null])

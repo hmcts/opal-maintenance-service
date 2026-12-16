@@ -26,6 +26,23 @@ def validRef = { Object value ->
   value instanceof String && value ==~ /[A-Za-z0-9][A-Za-z0-9_.\/-]*/ &&
     !value.contains('..') && !value.contains('//') && !value.endsWith('/') && !value.endsWith('.')
 }
+def localBranchStart = { File repository, String testedHead ->
+  def head = localGit(repository, ['symbolic-ref','--quiet','HEAD'])
+  String branch = head.stdout.trim()
+  if (head.exitCode != 0 || !branch.startsWith('refs/heads/') ||
+      branch in ['refs/heads/master','refs/heads/main']) { return null }
+
+  def history = localGit(repository, ['reflog','show','--format=%H%x09%gs',branch])
+  def entries = history.stdout.readLines()
+  if (history.exitCode != 0 || !entries || !entries.first().startsWith(testedHead + '\t')) { return null }
+  def creation = entries.last() =~ /^([0-9a-f]{40})\tbranch: Created from (.+)$/
+  if (!creation.matches()) { return null }
+  // A checkout of an existing remote feature may start partway through its changes.
+  String source = creation.group(2)
+  if (!(source in ['HEAD','master','main','origin/master','origin/main']) &&
+      localGit(repository, ['show-ref','--verify','--quiet','refs/heads/' + source]).exitCode != 0) { return null }
+  creation.group(1)
+}
 ext.parseDbUpgradeMetadata = { String input, String source ->
   // Reject escapes, nested objects, non-string fields and duplicate keys before parsing.
   def value = /(?:"[A-Za-z0-9_.\/-]+"|\[\s*(?:"[A-Za-z0-9_.\/-]+"(?:\s*,\s*"[A-Za-z0-9_.\/-]+")*)?\s*\])/
@@ -242,10 +259,9 @@ ext.selectDbUpgradeScenarios = { List scenarios, File repository, Map options ->
   result.outsideProfileScenarios.each {
     result.reasons[it.id] = 'Not selected — outside selected profile locations'
   }
-  def full = { String reason ->
+  def full = { String reason, boolean frameworkTestsRequired = true ->
     result.mode = 'full'; result.fallbackReason = reason; result.selected = eligibleScenarios
-    // Unknown impact conservatively exercises shared lifecycle failure handling.
-    if (reason != 'Explicit full replay' || result.baseSha == null) { result.frameworkTestsRequired = true }
+    result.frameworkTestsRequired = frameworkTestsRequired
     eligibleScenarios.each { result.reasons[it.id] = "Selected — ${reason}".toString() }
     result
   }
@@ -298,6 +314,7 @@ ext.selectDbUpgradeScenarios = { List scenarios, File repository, Map options ->
   try {
     if (result.testedSourceSha == null) { return full('Actual tested Git source is unavailable') }
     String base = explicit
+    boolean localComparison = false
     def env = options.environment ?: [:]
     boolean github = env.GITHUB_EVENT_NAME || env.GITHUB_EVENT_PATH
     boolean jenkins = env.CHANGE_ID || env.CHANGE_TARGET
@@ -330,7 +347,16 @@ ext.selectDbUpgradeScenarios = { List scenarios, File repository, Map options ->
       def available = ["refs/heads/${target}","refs/remotes/origin/${target}"].collect { resolve(it.toString()) }.findAll { it }.unique()
       if (available.size() != 1) { return full('Missing or ambiguous Jenkins immediate target') }
       base = available.first()
-    } else { return full(mode == 'full' ? 'Explicit full replay' : 'No trustworthy comparison base supplied') }
+    } else {
+      if (mode == 'full') { return full('Explicit full replay') }
+      if (env.CI && env.CI != 'false' || env.JENKINS_URL || env.BUILD_NUMBER || env.GITHUB_ACTIONS || env.GIT_COMMIT) {
+        return full('No trustworthy CI comparison base supplied')
+      }
+      base = localBranchStart(repository, result.testedSourceSha)
+      if (!base) { return full('Local feature branch starting commit is unavailable') }
+      localComparison = true
+      result.context = 'local branch creation'
+    }
     result.comparisonRef = base
     result.baseSha = resolve(base)
     if (!result.baseSha) { return full('Comparison base commit is unavailable or ambiguous locally') }
@@ -383,13 +409,17 @@ ext.selectDbUpgradeScenarios = { List scenarios, File repository, Map options ->
       path.startsWith('src/dbUnitTest/db_upgrade_') || path.startsWith('src/dbUnitTest/upgrade_lifecycle')
     }
     def sharedPaths = result.changedPaths.findAll { shared(it) }
-    if (sharedPaths) { return full("Shared database/build input changed: ${sharedPaths.join(', ')}".toString()) }
-    if (mode == 'full') { return full('Explicit full replay') }
+    def frameworkPaths = sharedPaths.findAll { !(it.startsWith('src/main/java/') && it.endsWith('.java')) }
+    if (frameworkPaths) { return full("Shared database/build input changed: ${frameworkPaths.join(', ')}".toString()) }
     def known = declared.values().flatten().toSet()
     def unknown = result.changedPaths.findAll { path ->
       (path.startsWith('src/main/resources/db/') || path.startsWith('src/dbUnitTest/')) && !known.contains(path)
     }
     if (unknown) { return full("Unclassified database input changed: ${unknown.join(', ')}".toString()) }
+    // Application Java can affect database use, but the native runner executes independently of Spring.
+    if (sharedPaths) { return full("Application Java changed: ${sharedPaths.join(', ')}".toString(), false) }
+    if (localComparison) { return full('Local branch comparison retains full migration replay', false) }
+    if (mode == 'full') { return full('Explicit full replay', false) }
     eligibleScenarios.each { scenario ->
       def affected = declared[scenario.id].findAll { it in paths }
       result.reasons[scenario.id] = affected ? "Selected — changed inputs: ${affected.join(', ')}".toString() : 'Not selected — unchanged'
