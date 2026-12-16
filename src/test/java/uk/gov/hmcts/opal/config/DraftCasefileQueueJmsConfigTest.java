@@ -13,6 +13,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.util.ErrorHandler;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.jms.config.DefaultJmsListenerContainerFactory;
 import org.springframework.jms.config.SimpleJmsListenerEndpoint;
 import uk.gov.hmcts.opal.common.config.ServiceBusConnectionStringParser;
 import uk.gov.hmcts.opal.common.config.ServiceBusProperties;
@@ -40,8 +41,8 @@ class DraftCasefileQueueJmsConfigTest {
             .withInitializer(context -> context.getEnvironment().getPropertySources()
                 .remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME))
             .withInitializer(new ConfigDataApplicationContextInitializer())
-            .run(context -> assertThat(context).hasSingleBean(
-                org.springframework.jms.config.DefaultJmsListenerContainerFactory.class));
+            .run(context -> assertThat(context.getBeanNamesForType(DefaultJmsListenerContainerFactory.class))
+                .containsExactly("draftCasefileListenerContainerFactory"));
     }
 
     @Test
