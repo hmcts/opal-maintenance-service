@@ -111,6 +111,19 @@ Operation-specific requiredness or conditional rules belong in the operation
 contract or an explicitly named operation-specific schema. Keep the canonical
 common object neutral enough for every API that legitimately shares it.
 
+### Conditional response omission
+
+Operation-owned response schemas can set `x-omit-null-fields: true` to generate
+`JsonInclude.Include.NON_NULL`. The default remains `ALWAYS` for existing
+schemas. Use this opt-in where inapplicable or withheld properties must be
+absent, such as Applicant banking and individual/organisation variants. Do not
+change a shared schema's serialization policy to fix one operation without
+checking all its consumers.
+
+Verify the actual serialized generated model against the bundled schema, not
+only a hand-written JSON example. A valid input tree can become an invalid
+response if generated optional properties serialize as `null`.
+
 ## Verification
 
 Runtime validation bounds annotated request bodies before buffering or parsing.
