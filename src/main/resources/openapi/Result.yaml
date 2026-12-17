@@ -42,7 +42,7 @@ paths:
                   - result_id: ABC123
                     result_title: Example Result
         '400':
-          description: Bad request, including malformed Boolean parameters or unsupported response media type
+          description: Bad request, including malformed Boolean parameters
           content:
             application/problem+json:
               schema:
@@ -59,6 +59,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '406':
+          $ref: './common.yaml#/components/responses/NotAcceptable'
         '500':
           description: Internal server error
           content:
@@ -95,7 +97,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/DetailResponse'
         '400':
-          description: Bad request, including unsupported response media type
+          description: Bad request
           content:
             application/problem+json:
               schema:
@@ -118,6 +120,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '406':
+          $ref: './common.yaml#/components/responses/NotAcceptable'
         '500':
           description: Internal server error
           content:

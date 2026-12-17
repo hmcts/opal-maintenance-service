@@ -40,7 +40,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ReferenceDataResponse'
         '400':
-          description: Missing or invalid query parameter, or unsupported response media type
+          description: Missing or invalid query parameter
           content:
             application/problem+json:
               schema:
@@ -57,6 +57,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '406':
+          $ref: './common.yaml#/components/responses/NotAcceptable'
         '500':
           description: Internal server error
           content:
