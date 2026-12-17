@@ -186,6 +186,13 @@ final class PublicationQaGraphAssertions {
         }
         required(row.getAddressLine1(), input.path("address"), "address_line_1");
         require(Objects.equals(row.getCountryId(), country(input.path("address"))), "Party country resolution differs");
+        JsonNode contacts = input.path("contact_details");
+        String main = contacts.hasNonNull("main_telephone_number")
+            ? contacts.get("main_telephone_number").stringValue() : null;
+        String other = contacts.hasNonNull("other_telephone_number")
+            ? contacts.get("other_telephone_number").stringValue() : null;
+        require(Objects.equals(row.getMainTelephoneNumber(), main), "Published main telephone number differs");
+        require(Objects.equals(row.getOtherTelephoneNumber(), other), "Published other telephone number differs");
         input.path("aliases").forEach(alias -> {
             List<PublicationQaAlias> matches = rows.aliases().values().stream().filter(candidate ->
                 id.equals(candidate.getPartyId()) && Objects.equals(candidate.getSequenceNumber(),
