@@ -11,16 +11,20 @@
  * ----------  -------------  ------------  ----------------------------------------
  * 18/10/2026  Frankie Moran  PO-10655      Create Draft Casefile publication pgTAP coverage.
  * 23/10/2026  Frankie Moran  PO-10643      Verify bank-group integrity through real publication.
+ * 14/12/2026  Senna Semakula-Buuza  PO-11802  Check two distinct numbers on the published graph.
  */
 -- OPAL-DB-UPGRADE {"id":"p_process_draft_casefiles.create","candidate":"ddl/V1_64__create_p_process_draft_casefiles_procedure.sql","scope":"both","data":"migration-created-only","inputs":["src/main/resources/db/migration/data/allEnvs/V1_10__insert_major_creditors_reference_data.sql","src/main/resources/db/migration/data/allEnvs/V1_12__insert_maintenance_applications_reference_data.sql","src/main/resources/db/migration/data/allEnvs/V1_13__insert_results_reference_data.sql","src/main/resources/db/migration/data/allEnvs/V1_16__refresh_results_reference_data.sql","src/main/resources/db/migration/data/allEnvs/V1_19__insert_configuration_items_data.sql","src/main/resources/db/migration/data/allEnvs/V1_5__insert_countries_reference_data.sql","src/main/resources/db/migration/data/allEnvs/V1_7__insert_business_units_reference_data.sql","src/main/resources/db/migration/data/dev/V1_33__insert_major_creditors_dev_data.sql","src/main/resources/db/migration/data/dev/V1_3__insert_countries_dev_data.sql","src/main/resources/db/migration/data/dev/V1_4__insert_inactive_country_dev_data.sql","src/main/resources/db/migration/data/nle/V1_34__insert_major_creditors_nle_data.sql","src/main/resources/db/migration/ddl/V1_11__create_maintenance_applications_table.sql","src/main/resources/db/migration/ddl/V1_14__create_draft_casefiles_table.sql","src/main/resources/db/migration/ddl/V1_15__allow_null_results_permitted_actions.sql","src/main/resources/db/migration/ddl/V1_17__create_associated_record_type_enum.sql","src/main/resources/db/migration/ddl/V1_18__create_configuration_items_table.sql","src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_21__create_debtor_detail_table.sql","src/main/resources/db/migration/ddl/V1_22__create_third_party_contact_table.sql","src/main/resources/db/migration/ddl/V1_23__create_account_number_index_table.sql","src/main/resources/db/migration/ddl/V1_24__create_notes_table.sql","src/main/resources/db/migration/ddl/V1_25__create_aliases_table.sql","src/main/resources/db/migration/ddl/V1_26__create_respondent_accounts_table.sql","src/main/resources/db/migration/ddl/V1_27__create_creditor_accounts_table.sql","src/main/resources/db/migration/ddl/V1_28__create_respondent_account_parties_table.sql","src/main/resources/db/migration/ddl/V1_29__create_order_terms_table.sql","src/main/resources/db/migration/ddl/V1_2__create_countries_table.sql","src/main/resources/db/migration/ddl/V1_30__add_draft_casefiles_account_id_foreign_key.sql","src/main/resources/db/migration/ddl/V1_31__create_f_get_check_letter.sql","src/main/resources/db/migration/ddl/V1_32__create_f_get_account_number.sql","src/main/resources/db/migration/ddl/V1_49__create_p_insert_creditor_accounts_procedure.sql","src/main/resources/db/migration/ddl/V1_50__create_p_insert_debtor_detail_procedure.sql","src/main/resources/db/migration/ddl/V1_52__create_p_insert_notes_procedure.sql","src/main/resources/db/migration/ddl/V1_56__create_p_insert_parties_procedure.sql","src/main/resources/db/migration/ddl/V1_57__create_p_insert_respondent_account_parties_procedure.sql","src/main/resources/db/migration/ddl/V1_58__create_p_insert_respondent_account_procedure.sql","src/main/resources/db/migration/ddl/V1_59__create_p_insert_third_party_contacts_procedure.sql","src/main/resources/db/migration/ddl/V1_60__alter_aliases_name_columns.sql","src/main/resources/db/migration/ddl/V1_61__create_p_insert_party_aliases_procedure.sql","src/main/resources/db/migration/ddl/V1_62__add_order_terms_result_responses.sql","src/main/resources/db/migration/ddl/V1_63__create_p_insert_order_terms_procedure.sql","src/main/resources/db/migration/ddl/V1_6__create_business_units_table.sql","src/main/resources/db/migration/ddl/V1_8__create_results_table.sql","src/main/resources/db/migration/ddl/V1_9__create_major_creditors_table.sql"],"contract":{"type":"additive","objects":{"created":[{"kind":"routine","identity":"public.p_process_draft_casefiles(bigint)"}],"replaced":[]},"preserve":{"rows":["public.draft_casefiles","public.parties","public.aliases","public.third_party_contact","public.debtor_detail","public.respondent_accounts","public.creditor_accounts","public.order_terms","public.notes","public.respondent_account_parties","public.account_number_index","public.business_units","public.countries","public.major_creditors","public.maintenance_applications","public.results","public.configuration_items"],"tables":["public.draft_casefiles","public.parties","public.aliases","public.third_party_contact","public.debtor_detail","public.respondent_accounts","public.creditor_accounts","public.order_terms","public.notes","public.respondent_account_parties","public.account_number_index","public.business_units","public.countries","public.major_creditors","public.maintenance_applications","public.results","public.configuration_items"],"routines":["public.p_insert_parties(json,public.t_party_account_type_enum)","public.p_insert_party_aliases(bigint,json)","public.p_insert_third_party_contacts(json)","public.p_insert_debtor_detail(json,character varying)","public.p_insert_respondent_account(smallint,public.t_casefile_type_enum,json,bigint,bigint)","public.p_insert_creditor_accounts(smallint,json,bigint,bigint,bigint)","public.p_insert_order_terms(bigint,bigint,character varying,character varying,json)","public.p_insert_notes(bigint,character varying,character varying,json)","public.p_insert_respondent_account_parties(bigint,bigint,public.t_association_type_enum)","public.f_get_account_number(smallint,public.t_associated_record_type_enum)","public.f_get_check_letter(character varying)"],"enums":["public.t_associated_record_type_enum","public.t_association_type_enum","public.t_business_unit_type_enum","public.t_case_result_type_enum","public.t_casefile_type_enum","public.t_creditor_account_type_enum","public.t_da_account_status_enum","public.t_draft_casefile_status_enum","public.t_indexation_enum","public.t_note_type_enum","public.t_party_account_type_enum","public.t_payment_arrangement_enum","public.t_payment_frequency_enum"],"sequences":["public.account_number_index_id_seq","public.alias_id_seq","public.application_id_seq","public.configuration_item_id_seq","public.country_id_seq","public.creditor_account_id_seq","public.debtor_detail_id_seq","public.draft_casefile_id_seq","public.major_creditor_id_seq","public.note_id_seq","public.order_terms_id_seq","public.party_id_seq","public.respondent_account_id_seq","public.respondent_account_party_id_seq","public.third_party_contact_id_seq"]},"assertion":"p_process_draft_casefiles.current"}}
 
 \set ON_ERROR_STOP on
 \if :{?opal_assertion_group}
 \else
- \set opal_assertion_group p_process_draft_casefiles.bank_groups
+ \set opal_assertion_group p_process_draft_casefiles.telephones
 \endif
-SELECT :'opal_assertion_group' IN ('p_process_draft_casefiles.current','p_process_draft_casefiles.bank_groups')
- AS pdc_known_group, :'opal_assertion_group'='p_process_draft_casefiles.bank_groups' AS pdc_bank_groups \gset
+SELECT :'opal_assertion_group' IN ('p_process_draft_casefiles.current','p_process_draft_casefiles.bank_groups',
+                                  'p_process_draft_casefiles.telephones') AS pdc_known_group,
+       :'opal_assertion_group' IN ('p_process_draft_casefiles.bank_groups',
+                                   'p_process_draft_casefiles.telephones') AS pdc_bank_groups,
+       :'opal_assertion_group' = 'p_process_draft_casefiles.telephones' AS pdc_phones \gset
 \if :pdc_known_group
 \else
  DO $group$ BEGIN RAISE EXCEPTION 'Unknown Draft Casefile assertion group'; END; $group$;
@@ -835,6 +839,16 @@ $sequences$;
 -- subsequent graphs must still route by the correct domain and create new Major accounts.
 UPDATE public.major_creditors SET major_creditor_id=9007199254741000 WHERE major_creditor_id=-1065502;
 
+\if :pdc_phones
+-- Scenario: Publish different main and other numbers with the real nine helpers.
+-- Setup: Extend the Respondent in the mixed-route graph, retaining raw JSON elsewhere.
+-- Expected: The complete persisted Party row contains each value at its named destination.
+UPDATE pdc_graph_cases
+SET payload = pg_temp.pdc_put(payload, ARRAY['respondent_account','respondent','party_details','contact_details'],
+                  '{"main_telephone_number":"01632960001","other_telephone_number":"01632960002"}'::json),
+    expected = expected || '{"respondent_phones":{"main_telephone_number":"01632960001","other_telephone_number":"01632960002"}}'::jsonb
+WHERE ordinal = 3;
+\endif
 CREATE FUNCTION pg_temp.pdc_graph_assertions() RETURNS SETOF TEXT LANGUAGE plpgsql AS $checks$
 DECLARE test RECORD; observed JSONB; expected JSONB; payload JSON; published JSONB;
  actual JSONB; wanted JSONB; row_expected JSONB; role TEXT; target TEXT; ids JSONB;
@@ -869,7 +883,9 @@ BEGIN
   FROM public.parties p WHERE ids->'parties' @> TO_JSONB(ARRAY[p.party_id]);
   SELECT JSONB_AGG(JSONB_BUILD_OBJECT('organisation',FALSE,'surname','Synthetic '||value,
    'address_line_1',value||' address','restrict_personal_information',FALSE,'country_id',-1065502,
-   'account_type',CASE WHEN value='Respondent' THEN 'Respondent' ELSE 'Minor Creditor' END) ORDER BY 'Synthetic '||value)
+   'account_type',CASE WHEN value='Respondent' THEN 'Respondent' ELSE 'Minor Creditor' END)
+   || CASE WHEN value='Respondent' THEN COALESCE(expected->'respondent_phones','{}'::jsonb)
+           ELSE '{}'::jsonb END ORDER BY 'Synthetic '||value)
    INTO wanted FROM JSONB_ARRAY_ELEMENTS_TEXT(expected->'roles');
   RETURN NEXT is(actual,wanted,test.label||': every full Party row and inactive Country mapping');
   SELECT p.party_id INTO respondent_party FROM public.parties p
