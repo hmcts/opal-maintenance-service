@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_74__replace_parties_telephone_columns.sql
+ * MODULE      : V1_79__replace_parties_telephone_columns.sql
  *
  * DESCRIPTION : Replace legacy Party telephone storage with the main and other columns.
  *
