@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_78__create_flyway_trial_duplicate.sql
+ * MODULE      : V1_79__create_flyway_trial_duplicate.sql
  *
  * DESCRIPTION : Create an empty table for the disposable Flyway numbering trial.
  *
