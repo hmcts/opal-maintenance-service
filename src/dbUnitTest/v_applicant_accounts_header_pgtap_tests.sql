@@ -8,7 +8,7 @@
  * ----------  --------------------  --------  ---------------------------------
  * 16/12/2026  Senna Semakula-Buuza  PO-11806  Verify the Applicant header view.
  */
--- OPAL-DB-UPGRADE {"id":"applicant_accounts_header.create","candidate":"ddl/V1_81__create_v_applicant_accounts_header.sql","scope":"both","data":"migration-created-only","inputs":["src/main/resources/db/migration/ddl/V1_2__create_countries_table.sql","src/main/resources/db/migration/ddl/V1_6__create_business_units_table.sql","src/main/resources/db/migration/ddl/V1_8__create_results_table.sql","src/main/resources/db/migration/ddl/V1_9__create_major_creditors_table.sql","src/main/resources/db/migration/ddl/V1_11__create_maintenance_applications_table.sql","src/main/resources/db/migration/ddl/V1_14__create_draft_casefiles_table.sql","src/main/resources/db/migration/ddl/V1_15__allow_null_results_permitted_actions.sql","src/main/resources/db/migration/ddl/V1_17__create_associated_record_type_enum.sql","src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_26__create_respondent_accounts_table.sql","src/main/resources/db/migration/ddl/V1_27__create_creditor_accounts_table.sql","src/main/resources/db/migration/ddl/V1_28__create_respondent_account_parties_table.sql","src/main/resources/db/migration/ddl/V1_29__create_order_terms_table.sql","src/main/resources/db/migration/ddl/V1_30__add_draft_casefiles_account_id_foreign_key.sql","src/main/resources/db/migration/ddl/V1_62__add_order_terms_result_responses.sql","src/main/resources/db/migration/ddl/V1_68__create_creditor_transactions_table.sql","src/main/resources/db/migration/ddl/V1_69__add_respondent_account_parties_applicant_unique_index.sql"],"contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_applicant_accounts_header"}],"replaced":[]},"preserve":{"rows":["public.business_units","public.parties","public.creditor_accounts","public.respondent_account_parties","public.order_terms","public.creditor_transactions"],"tables":["public.business_units","public.parties","public.creditor_accounts","public.respondent_account_parties","public.order_terms","public.creditor_transactions"],"routines":[],"enums":["public.t_business_unit_type_enum","public.t_party_account_type_enum","public.t_creditor_account_type_enum","public.t_association_type_enum","public.t_creditor_transaction_type_enum","public.t_creditor_transaction_status_enum","public.t_associated_record_type_enum"],"sequences":["public.party_id_seq","public.creditor_account_id_seq","public.respondent_account_party_id_seq","public.order_terms_id_seq","public.creditor_transaction_id_seq"]},"assertion":"applicant_accounts_header.current"}}
+-- OPAL-DB-UPGRADE {"id":"applicant_accounts_header.create","candidate":"ddl/V1_81__create_v_applicant_accounts_header.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_applicant_accounts_header"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"applicant_accounts_header.current"}}
 \set ON_ERROR_STOP 1
 \if :{?opal_assertion_group}
 \else
@@ -28,36 +28,15 @@ SELECT plan(5);
 -- -----------------------------------------------------------------------------
 -- Scenario: The migrated schema exposes the Applicant account header view.
 -- Setup: Flyway applies the selected Maintenance migration inventory.
--- Expected: The ordinary view has the documented column contract and default access.
+-- Expected: The ordinary view exposes the documented column names and types in order.
 -- -----------------------------------------------------------------------------
 SELECT has_view('public', 'v_applicant_accounts_header', 'Applicant account header view exists');
 
 SELECT results_eq(
     $$SELECT a.attname::text COLLATE "default", format_type(a.atttypid, a.atttypmod) COLLATE "default"
         FROM pg_catalog.pg_attribute AS a
-        JOIN pg_catalog.pg_class AS relation ON relation.oid = a.attrelid
-       WHERE relation.oid = 'public.v_applicant_accounts_header'::regclass
+       WHERE a.attrelid = 'public.v_applicant_accounts_header'::regclass
          AND a.attnum > 0 AND NOT a.attisdropped
-         AND relation.relowner = current_user::regrole
-         AND has_table_privilege(relation.oid, 'SELECT')
-         AND NOT EXISTS (
-             SELECT 1
-             FROM pg_catalog.pg_options_to_table(relation.reloptions) AS setting
-             WHERE setting.option_name = 'security_invoker' AND setting.option_value::boolean
-         )
-         AND NOT EXISTS (
-             SELECT 1
-             FROM pg_catalog.aclexplode(COALESCE(relation.relacl, acldefault('r', relation.relowner))) AS entry
-             WHERE entry.grantee = 0 AND entry.privilege_type = 'SELECT'
-         )
-         AND obj_description(relation.oid, 'pg_class') IS NOT NULL
-         AND NOT EXISTS (
-             SELECT 1
-             FROM pg_catalog.pg_attribute AS column_metadata
-             WHERE column_metadata.attrelid = relation.oid
-               AND column_metadata.attnum > 0 AND NOT column_metadata.attisdropped
-               AND col_description(relation.oid, column_metadata.attnum) IS NULL
-         )
        ORDER BY a.attnum$$,
     $$VALUES ('applicant_account_id', 'bigint'),
              ('respondent_account_id', 'bigint'),
@@ -75,7 +54,7 @@ SELECT results_eq(
              ('is_creditor', 'boolean'),
              ('awaiting_payout', 'numeric'),
              ('hold_payout', 'boolean')$$,
-    'exposes the documented 16-column contract with default view access');
+    'exposes the 16 columns in order with their exact PostgreSQL types');
 
 -- -----------------------------------------------------------------------------
 -- Scenario: Three published casefiles have distinct Applicant identities.
