@@ -2,16 +2,32 @@ name: Opal Maintenance Service CI
 
 on:
   pull_request:
-    branches:
-      - master
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
   push:
     branches:
       - master
 
 jobs:
+  flyway:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/flyway-dupe-checker.yml
+
   build:
+    needs: flyway
+    if: always()
     runs-on: ubuntu-latest
     steps:
+      - name: Require the Flyway comparison for pull requests
+        if: github.event_name == 'pull_request'
+        env:
+          FLYWAY_RESULT: ${{ needs.flyway.result }}
+        run: |
+          if [[ "$FLYWAY_RESULT" != success ]]; then
+            echo "The Flyway migration check did not pass. Open its job log for filenames and retry guidance."
+            exit 1
+          fi
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0

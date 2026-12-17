@@ -32,10 +32,61 @@ The existing first migration is `V1_1__db_description.sql`; a future version mus
 
 ## Immutability and forward fixes
 
-Committed or deployed migrations are never edited, renamed, deleted, or
-renumbered. Correct a mistake with a later forward migration. An open pull
-request does not make a committed migration editable. Do not normalise existing
-version gaps or historical naming anomalies as incidental cleanup.
+Protect every migration already on the PR's target branch and any migration
+applied to a retained database. Correct mistakes in that history with a later
+forward migration. Preserve historical gaps.
+
+The Flyway migration numbering job compares the PR head with its current target,
+including a parent feature branch. An addition at or below the target's highest
+version can conflict even when the two files have different numbers. The job
+reports the proposed filenames in its log. If the target advances, update the
+PR branch and rerun the checks against the new target. Master requires an
+up-to-date branch before merge. For a stacked PR, update the child after a
+parent-branch change and verify a new passing check before merging into the parent.
+
+Only new migrations introduced by this PR can be candidates for renumbering.
+An eligible batch keeps its relative order, file-level headers and pgTAP candidate
+and input references. On a same-repository PR, automatic renumbering is the
+default. When a numbering clash fails the required comparison, a separate
+workflow from the default branch reruns the published checker, commits the batch
+to the eligible PR source branch and comments with the old and new filenames.
+If several open PRs share that source branch, use separate branches or resolve
+the conflict with the affected authors. Automatic publication requires a source
+branch used by a single open PR.
+If the numbers already fit, it leaves the branch alone. Forks, protected source
+branches and PRs labelled `disable_migration_update` receive check-only handling.
+
+The team owns the retained-database safeguard. Apply `disable_migration_update`
+before requesting or retaining a preview that might keep the old migration, or
+before updating an open PR if its migration has already run in a retained
+database. If deployment history is uncertain, keep the label while the
+environment owner resolves it. Jenkins can finish with the preview database
+still present. The writer reads the live label before publication; adding a label
+after a push cannot undo that commit. Remove it once the environment owner
+confirms the PR migrations are eligible. A label change starts a fresh PR check.
+Installing the publication workflow on master creates the opt-out label. A
+maintainer can rerun the workflow manually on master to restore the label.
+Publication requires the label to be available in the repository.
+
+The writer verifies the current source and target revisions and uses a normal
+fast-forward push. If another change intervenes, update the PR and run the
+checks on its current revision. If the commit succeeded but the comment failed,
+rerun the original publication job to recover its report. Approve the follow-up
+GitHub workflow if prompted and verify both required checks on the corrected
+revision before merge. The writer never merges a PR.
+
+To reproduce the comparison locally, fetch the current target and run the
+checker from the repository root, substituting the PR's target where appropriate:
+
+```bash
+bash bin/ci/flyway-dupe-checker.sh --mode=check-only --base-ref origin/master
+```
+
+Use `--mode=auto-update` in a clean, disposable checkout to exercise the proposed
+rename and inspect the staged diff. This local command checks Git history and
+references. It cannot establish deployment eligibility. The fixture suite runs
+with `bash bin/ci/test-flyway-dupe-checker.sh`. Run the local publication tests
+with `python3 -I bin/ci/test-flyway-publisher.py`.
 
 ## Migration headers
 
