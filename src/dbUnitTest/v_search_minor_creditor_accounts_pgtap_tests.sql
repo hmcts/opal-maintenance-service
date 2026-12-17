@@ -10,8 +10,9 @@
  * Date        Author           Ticket        Nature of Change
  * ----------  ---------------  ------------  ----------------------------------------
  * 10/12/2026  Kamil Abdulsalam PO-12575      Initial pgTAP test suite.
+ * 17/12/2026  Kamil Abdulsalam PO-12575      Simplify ordinary view upgrade registration.
  */
--- OPAL-DB-UPGRADE {"id":"search_minor_creditor_accounts.create","candidate":"ddl/V1_70__create_v_search_minor_creditor_accounts.sql","scope":"both","data":"migration-created-only","inputs":["src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_26__create_respondent_accounts_table.sql","src/main/resources/db/migration/ddl/V1_27__create_creditor_accounts_table.sql","src/main/resources/db/migration/ddl/V1_29__create_order_terms_table.sql","src/main/resources/db/migration/ddl/V1_62__add_order_terms_result_responses.sql"],"contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_search_minor_creditor_accounts"}],"replaced":[]},"preserve":{"rows":["public.parties","public.creditor_accounts","public.order_terms"],"tables":["public.parties","public.creditor_accounts","public.order_terms"],"routines":[],"enums":["public.t_creditor_account_type_enum"],"sequences":["public.party_id_seq","public.creditor_account_id_seq","public.order_terms_id_seq"]},"assertion":"search_minor_creditor_accounts.current"}}
+-- OPAL-DB-UPGRADE {"id":"search_minor_creditor_accounts.create","candidate":"ddl/V1_70__create_v_search_minor_creditor_accounts.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_search_minor_creditor_accounts"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"search_minor_creditor_accounts.current"}}
 
 \set ON_ERROR_STOP on
 BEGIN;
