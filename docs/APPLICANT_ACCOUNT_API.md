@@ -12,12 +12,14 @@ unavailable-flag fallback are false. For local LaunchDarkly-disabled runs,
 false. Deployed services use their existing LaunchDarkly configuration. This
 change does not enable the flag in Helm or local flag files.
 
-This is a partial delivery of PO-11775. Successful-processing PDPO logging is
-deferred pending agreement of supported live RM identifiers. This operation
-does not yet emit those events. Logging Service and its integration dependency
-are unchanged. AC5 and whole-ticket readiness remain unmet; keep the operation
-disabled for release until that requirement and the outstanding common-AC
-reconciliation have been completed.
+This is a partial delivery of PO-11775. Applicant PDPO submission now gates
+successful completion, following Maintenance PR #423 / PO-11857. Logging Service
+PR #393 supplies the required RM identifier enum values; it must be merged and
+its migration applied to the target Logging Service database before enabling
+this endpoint. Queue acceptance alone cannot establish downstream identifier
+support or eventual persistence. Logging Service and the integration dependency
+are unchanged here. Keep the operation disabled until provider support and the
+outstanding shared-guidance/LLD requirements have been verified.
 
 This document is local service documentation, not evidence that the external
 Maintenance Service LLD has been updated or published. AC8 publication remains
@@ -78,6 +80,40 @@ Response mapping uses an explicit field allowlist and the cached bundled
 schema before constructing the generated response. Stored JSON, bank values,
 parser diagnostics and raw exception payloads are never returned as errors.
 
+## Personal-data logging
+
+After authorisation, lookup and response validation, Maintenance publishes an
+identifier-only event. A synchronous `BEFORE_COMMIT` listener calls the existing
+asynchronous logging transport. A false return or runtime exception aborts the
+read transaction and produces a sanitized HTTP 503 without Applicant details
+or ETag. This approved PO-11857 behaviour replaces the older ticket wording
+that called for after-commit logging and preserved HTTP 200 on transport failure.
+No successful-access submission occurs for denied, invalid, missing, ambiguous,
+invalid-representation or rolled-back reads. An event outside a transaction is
+not dispatched. A later commit failure can still occur after queue acceptance;
+there is no distributed atomicity between PostgreSQL and the logging queue.
+
+The operation submits one `CONSULTATION` payload, named `View Account Details`,
+containing the subjects actually represented in the response:
+
+| Returned subject | Identifier type | Stored identifier |
+| --- | --- | --- |
+| Individual Applicant | `RM_PARTY` | `parties.party_id` |
+| Returned third-party contact | `RM_THIRD_PARTY_CONTACT` | `third_party_contact.third_party_contact_id` |
+
+The duplicate Party ID locations and aliases identify the same Applicant, so
+there is one party entry. Respondent account, creditor account, relationship and
+alias IDs are not substituted for people. This GET returns no debtor details
+and does not use `RM_DEBTOR_DETAIL`. Organisation-only responses omit the
+individual/contact projection and cause zero logging calls, even if unused
+contact data exists in storage. Contact rows have no person/organisation flag;
+a returned named contact is treated as potentially identifiable and audited.
+
+Actor metadata uses the authenticated `OPAL_USER_ID`, server time in UTC and
+normalized request IP. Names, addresses, banking values and exception payloads
+are excluded. Diagnostic failures use a fixed operation message and existing
+request correlation, without raw downstream exceptions.
+
 ## Error contract
 
 | Condition | HTTP status | Detail |
@@ -87,6 +123,7 @@ parser diagnostics and raw exception payloads are never returned as errors.
 | Missing account-view permission | 403 | Existing shared permission response |
 | False or unavailable release flag | 404 | Existing shared Feature Disabled response; no account read |
 | Database resource failure | 503 | Existing shared database-unavailable response |
+| Logging submission rejected or throws | 503 | `The personal data logging queue is currently unavailable` |
 
 Errors use the existing Problem JSON and correlation mechanisms. The custom
 Applicant 404 does not alter missing-resource behavior for other endpoints.
@@ -98,7 +135,9 @@ ACs and backend unit test guide were inaccessible during this work.
 Focused coverage includes schema/generated serialization, mapper variants,
 owning-unit bank entitlement, any-unit account viewing, PostgreSQL association
 resolution, creditor ETag, safe errors, authentication and false flag fallback.
-Integration tests use synthetic records and transactional rollback.
+Database integration tests use synthetic records and transactional rollback.
+Logging tests also exercise actual service transaction completion and HTTP
+responses with mocked persistence and transport, plus commit/rollback dispatch.
 
 Use the repository's Gradle wrapper, test suites and OpenAPI verification
 commands in `TESTING.md` and `OPENAPI_GUIDELINES.md`. Execution results and

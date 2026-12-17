@@ -7,6 +7,7 @@ import uk.gov.hmcts.opal.authorisation.ApplicantAccountAccess;
 import uk.gov.hmcts.opal.dto.VersionedResponse;
 import uk.gov.hmcts.opal.exception.ApplicantAccountNotFoundException;
 import uk.gov.hmcts.opal.generated.model.ApplicantAccountGetResponse;
+import uk.gov.hmcts.opal.logging.ApplicantAccountPersonalDataLogging;
 import uk.gov.hmcts.opal.mapper.ApplicantAccountMapper;
 import uk.gov.hmcts.opal.repository.ApplicantAccountRepository;
 
@@ -17,6 +18,7 @@ public class ApplicantAccountService {
     private final ApplicantAccountRepository repository;
     private final ApplicantAccountAccess access;
     private final ApplicantAccountMapper mapper;
+    private final ApplicantAccountPersonalDataLogging personalDataLogging;
 
     @Transactional(readOnly = true)
     public VersionedResponse<ApplicantAccountGetResponse> getApplicantAccount(Long applicantAccountId) {
@@ -34,7 +36,8 @@ public class ApplicantAccountService {
             throw new IllegalStateException("Invalid Applicant account version");
         }
         short businessUnitId = (short) data.account().path("business_unit_id").asInt();
-        return new VersionedResponse<>(mapper.toResponse(data, access.canViewBanking(businessUnitId)),
-            version.asLong());
+        var response = mapper.toResponse(data, access.canViewBanking(businessUnitId));
+        personalDataLogging.publish(data, response);
+        return new VersionedResponse<>(response, version.asLong());
     }
 }

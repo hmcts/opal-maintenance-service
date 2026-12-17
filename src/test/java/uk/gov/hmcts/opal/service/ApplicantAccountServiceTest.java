@@ -11,6 +11,7 @@ import uk.gov.hmcts.opal.authorisation.ApplicantAccountAccess;
 import uk.gov.hmcts.opal.dto.ApplicantAccountData;
 import uk.gov.hmcts.opal.exception.ApplicantAccountNotFoundException;
 import uk.gov.hmcts.opal.generated.model.ApplicantAccountGetResponse;
+import uk.gov.hmcts.opal.logging.ApplicantAccountPersonalDataLogging;
 import uk.gov.hmcts.opal.mapper.ApplicantAccountMapper;
 import uk.gov.hmcts.opal.repository.ApplicantAccountRepository;
 
@@ -29,11 +30,12 @@ class ApplicantAccountServiceTest {
     @Mock private ApplicantAccountRepository repository;
     @Mock private ApplicantAccountAccess access;
     @Mock private ApplicantAccountMapper mapper;
+    @Mock private ApplicantAccountPersonalDataLogging logging;
     private ApplicantAccountService service;
 
     @BeforeEach
     void setUp() {
-        service = new ApplicantAccountService(repository, access, mapper);
+        service = new ApplicantAccountService(repository, access, mapper, logging);
     }
 
     @Test
