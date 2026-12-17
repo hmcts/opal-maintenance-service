@@ -12,7 +12,7 @@
  * 17/12/2026  Chris Larkin  PO-12530      Initial pgTAP test suite.
  */
 
--- OPAL-DB-UPGRADE {"id":"flyway_trial_order.create","candidate":"ddl/V1_76__create_flyway_trial_order.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"table","identity":"public.flyway_trial_order"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"flyway_trial_order.schema"}}
+-- OPAL-DB-UPGRADE {"id":"flyway_trial_order.create","candidate":"ddl/V1_79__create_flyway_trial_order.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"table","identity":"public.flyway_trial_order"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"flyway_trial_order.schema"}}
 
 \set ON_ERROR_STOP on
 BEGIN;

@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_76__create_flyway_trial_order.sql
+ * MODULE      : V1_79__create_flyway_trial_order.sql
  *
  * DESCRIPTION : Create an empty table for the out-of-sequence Flyway trial.
  *
