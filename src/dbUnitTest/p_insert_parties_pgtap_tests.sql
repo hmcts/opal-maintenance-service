@@ -11,8 +11,10 @@
  * Date        Author         Ticket        Nature of Change
  * ----------  -------------  ------------  ----------------------------------------
  * 16/10/2026  Frankie Moran  PO-10647      Initial pgTAP test suite.
+ * 14/12/2026  Senna Semakula-Buuza  PO-11802  Verify the same-named telephone destinations.
  */
 -- OPAL-DB-UPGRADE {"id":"p_insert_parties.create","candidate":"ddl/V1_56__create_p_insert_parties_procedure.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"routine","identity":"public.p_insert_parties(json,public.t_party_account_type_enum)"}],"replaced":[]},"preserve":{"rows":["public.parties","public.countries"],"tables":["public.parties","public.countries"],"routines":[],"enums":["public.t_party_account_type_enum"],"sequences":["public.party_id_seq","public.country_id_seq"]},"assertion":"parties.create"}}
+-- OPAL-DB-UPGRADE {"id":"p_insert_parties.telephone_writer","candidate":"ddl/V1_80__update_p_insert_parties_telephone_columns.sql","scope":"both","data":"migration-created-only","inputs":["src/main/resources/db/migration/ddl/V1_2__create_countries_table.sql","src/main/resources/db/migration/data/allEnvs/V1_5__insert_countries_reference_data.sql","src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_56__create_p_insert_parties_procedure.sql","src/main/resources/db/migration/ddl/V1_79__replace_parties_telephone_columns.sql"],"contract":{"type":"replacement","objects":{"created":[],"replaced":[{"kind":"routine","identity":"public.p_insert_parties(json,public.t_party_account_type_enum)"}]},"preserve":{"rows":["public.parties","public.countries"],"tables":["public.parties","public.countries"],"routines":[],"enums":["public.t_party_account_type_enum"],"sequences":["public.party_id_seq","public.country_id_seq"]},"assertion":"parties.current"}}
 \set ON_ERROR_STOP 1
 \if :{?opal_assertion_group}
 \else
@@ -23,6 +25,12 @@ SELECT :'opal_assertion_group' IN ('parties.current','parties.create') AS pp_val
 \else
     DO $group$ BEGIN RAISE EXCEPTION 'Unknown Parties assertion group'; END; $group$;
 \endif
+\if :{?opal_candidate_version}
+SELECT :'opal_assertion_group' = 'parties.current' AS pp_registered_writer \gset
+\else
+\set pp_registered_writer false
+\endif
+
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
 SET LOCAL search_path = public, pg_catalog;
@@ -335,7 +343,7 @@ WHERE b.label='person-base';
 -- -----------------------------------------------------------------------------
 -- Scenario: Map Main/Other independently for both branches and both account types.
 -- Setup: Main only, Other only, both and neither use distinct untrimmed accepted text.
--- Expected: Home/mobile follow their input; business stays NULL without fallback.
+-- Expected: Assert both destinations in the complete row shape for this writer boundary.
 -- -----------------------------------------------------------------------------
 INSERT INTO pp_cases(label,payload,account,expected)
 SELECT b.label||':telephones:'||v.label||':'||a.account,
@@ -515,12 +523,12 @@ UPDATE pp_cases SET expected_diag=
     '{"detail":"","hint":"","schema":"","table":"","column":"","constraint":"","datatype":""}'::JSONB
     ||expected_diag WHERE expected_state='P0001' AND mode='normal';
 
-CREATE FUNCTION pg_temp.pp_run_cases() RETURNS SETOF TEXT LANGUAGE plpgsql AS $cases$
+CREATE FUNCTION pg_temp.pp_run_cases(p_label TEXT DEFAULT NULL) RETURNS SETOF TEXT LANGUAGE plpgsql AS $cases$
 DECLARE c pp_cases%ROWTYPE; b JSONB; a JSONB; r JSONB; n BIGINT; new_id BIGINT;
         seq_before BIGINT; seq_called BOOLEAN; late_ok BOOLEAN;
 
 BEGIN
-    FOR c IN SELECT * FROM pp_cases ORDER BY label LOOP
+    FOR c IN SELECT * FROM pp_cases WHERE p_label IS NULL OR label=p_label ORDER BY label LOOP
         b := pg_temp.pp_rows();
         SELECT COUNT(*) INTO n FROM public.parties;
         PERFORM SET_CONFIG('opal.party_test_mode',c.mode,true);
@@ -571,6 +579,19 @@ $cases$;
 -- Setup: Inspect exact IN identity, ordered IN/OUT arguments, defaults, comment and UTF-8.
 -- Expected: Six catalogue assertions, four per case and eight rollback/cleanup assertions.
 -- -----------------------------------------------------------------------------
+-- The independently populated fixture keys above express the V1_56 mapping.
+-- Translate only the expected record. The actual row is always compared in full.
+UPDATE pp_cases
+SET expected = (expected - ARRAY['telephone_home', 'telephone_business', 'telephone_mobile'])
+    || jsonb_build_object('main_telephone_number', expected->'telephone_home',
+                          'other_telephone_number', expected->'telephone_mobile')
+WHERE :'opal_assertion_group' = 'parties.current' AND expected IS NOT NULL;
+
+\if :pp_registered_writer
+-- The registered upgrade reuses one final-schema case with both telephone values.
+SELECT plan(4);
+SELECT * FROM pg_temp.pp_run_cases('person-base:telephones:both:Respondent');
+\else
 SELECT plan(14 + 4*(SELECT COUNT(*)::INTEGER FROM pp_cases));
 SELECT ok((SELECT prokind='p' FROM pg_proc WHERE oid=
     TO_REGPROCEDURE('public.p_insert_parties(json,public.t_party_account_type_enum)')),
@@ -632,5 +653,6 @@ SELECT ok(NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='po10647_party_diagno
 SELECT ok(TO_REGPROCEDURE('pg_temp.pp_inject()') IS NULL,'owned injection helper removed');
 SELECT results_eq('SELECT last_value,is_called FROM public.country_id_seq',
     'SELECT last_value,is_called FROM pp_country_sequence_before','Country sequence unchanged by fixtures and calls');
+\endif
 SELECT * FROM finish();
 ROLLBACK;

@@ -300,6 +300,7 @@ public final class PublicationQaFixture {
         respondent.set("third_party_details", thirdParty("Respondent contact"));
         ObjectNode applicant = (ObjectNode) casefile.get("applicant");
         enrichParty((ObjectNode) applicant.get("party_details"), "Applicant");
+        ((ObjectNode) applicant.at("/party_details/contact_details")).remove("other_telephone_number");
         applicant.set("third_party_details", thirdParty("Applicant contact"));
         ArrayNode terms = (ArrayNode) account.at("/order_details/order_terms");
         ObjectNode base = ((ObjectNode) terms.get(0)).deepCopy();
@@ -335,7 +336,8 @@ public final class PublicationQaFixture {
         party.putArray("aliases").addObject().put("sequence_number", 1)
             .put("forenames", "Synthetic alias").put("surname", role);
         party.putObject("contact_details").put("primary_email_address", "qa@example.com")
-            .put("main_telephone_number", "02000000002");
+            .put("main_telephone_number", "01632960001")
+            .put("other_telephone_number", "01632960002");
     }
 
     private ObjectNode address(String firstLine) {
