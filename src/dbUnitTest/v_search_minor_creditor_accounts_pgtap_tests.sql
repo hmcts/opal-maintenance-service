@@ -12,7 +12,7 @@
  * 10/12/2026  Kamil Abdulsalam PO-12575      Initial pgTAP test suite.
  * 17/12/2026  Kamil Abdulsalam PO-12575      Simplify ordinary view upgrade registration.
  */
--- OPAL-DB-UPGRADE {"id":"search_minor_creditor_accounts.create","candidate":"ddl/V1_79__create_v_search_minor_creditor_accounts.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_search_minor_creditor_accounts"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"search_minor_creditor_accounts.current"}}
+-- OPAL-DB-UPGRADE {"id":"search_minor_creditor_accounts.create","candidate":"ddl/V1_81__create_v_search_minor_creditor_accounts.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_search_minor_creditor_accounts"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"search_minor_creditor_accounts.current"}}
 
 \set ON_ERROR_STOP on
 BEGIN;

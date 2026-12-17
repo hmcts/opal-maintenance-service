@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_79__create_v_search_minor_creditor_accounts.sql
+ * MODULE      : V1_81__create_v_search_minor_creditor_accounts.sql
  *
  * DESCRIPTION : Expose distinct Minor Creditor account and Respondent case associations for Search Cases.
  *
