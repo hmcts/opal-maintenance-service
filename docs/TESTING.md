@@ -1545,10 +1545,12 @@ predecessor independently. The separate
 [actual-parent task](#actual-comparison-parent-batch-verification) verifies a
 retained comparison inventory plus the complete incoming batch.
 
-New candidate registrations, changed owning suites/registrations and intersecting
-declared dependencies select their scenarios. The owning suite and candidate are
-implicit dependency inputs. Keep additional dependency declarations complete;
-shared infrastructure changes require full replay even when a consumer itself
+New registrations and changes to an owning suite or a declared dependency
+select the affected scenarios. Gradle includes the owning suite and candidate
+migration automatically. Declare any other file that can independently trigger
+the upgrade or needs a fingerprint the runner does not already capture.
+See [Ordinary view creation](#ordinary-view-creation) for an example.
+Shared infrastructure changes require full replay even when a consumer itself
 is unchanged.
 
 Place the declaration after the human-attributed header in the owning flat SQL
@@ -1723,6 +1725,8 @@ as sorted `ROW_TO_JSON(row)::TEXT` strings: source JSON text, duplicate keys,
 whitespace and row multiplicity are preserved rather than normalised. Catalogue
 snapshots and observations exclude framework-owned state. Declare only relevant
 scope, keeping every required relationship and predecessor invariant covered.
+For [ordinary view creation](#ordinary-view-creation), all five arrays are
+empty by default.
 
 Data contracts may additionally declare `observe` with exactly two arrays,
 `rows` and `sequences`, for example:
@@ -1804,6 +1808,46 @@ path be duplicated there. Ordinary custom SQL paths remain dependency inputs and
 are fingerprinted; declare any further historical assertion dependencies in
 `inputs`. Malformed contracts, unsupported categories, missing files, unknown or
 duplicate fields, and symlink paths fail before target creation.
+
+##### Ordinary view creation
+
+Use this guidance when a migration only creates an ordinary view and optionally
+comments on the view or its columns. Assess replacements, materialised views,
+grants, data changes and other schema changes separately.
+
+Register the migration once in the owning pgTAP suite. Use `scope: "both"` and
+an `additive` contract. List the schema-qualified view in `objects.created`
+and leave `objects.replaced` empty.
+
+- **Preservation.** Keep all five `preserve` arrays empty by default. Reading a
+  table, returning an enum or using a sequence in a fixture does not by itself
+  justify a snapshot. If a requirement calls for an existing object or its
+  data to remain unchanged, name it in the relevant array and explain what
+  the comparison protects.
+- **Selection.** Omit `inputs` when the automatic inputs are sufficient.
+  For example, a change to a separate fixture file used by the suite may need
+  to trigger this upgrade. Include that path if the runner does not already
+  select it. Do not list immutable migrations solely because they created
+  objects used by the view or its fixtures. Flyway applies the prerequisites
+  in version order and the runner already fingerprints the migration files.
+- **Verification.** Keep fresh installation and predecessor upgrade coverage
+  in both applicable profiles. The shared runner checks that the view is absent
+  before the upgrade and present afterwards. Reuse the same pgTAP assertions
+  on both paths where the expected behaviour is identical.
+
+Check the output column names, order and types against the view contract.
+Use deterministic fixtures to check relevant behaviour. For example, select
+one of two accounts and verify that only its values appear, a join returns
+the expected number of rows and missing optional data leaves the account
+visible. Check calculated values where applicable. Avoid duplicating checks
+already performed by the shared runner.
+
+Example registration for an Applicant Account Header view with no additional
+inputs. Use the allocated migration filename and keep the declaration on one line.
+
+```sql
+-- OPAL-DB-UPGRADE {"id":"applicant_accounts_header.create","candidate":"ddl/V1_81__create_v_applicant_accounts_header.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_applicant_accounts_header"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"applicant_accounts_header.current"}}
+```
 
 #### Existing registration compatibility
 
