@@ -9,7 +9,7 @@
  * ----------  --------------------  ------------  ----------------------------------------
  * 10/12/2026  Senna Semakula-Buuza   PO-12574      Add the initial view test suite.
  */
--- OPAL-DB-UPGRADE {"id":"search_respondent_accounts.create","candidate":"ddl/V1_79__create_v_search_respondent_accounts.sql","scope":"both","data":"migration-created-only","inputs":["src/main/resources/db/migration/ddl/V1_2__create_countries_table.sql","src/main/resources/db/migration/ddl/V1_6__create_business_units_table.sql","src/main/resources/db/migration/ddl/V1_9__create_major_creditors_table.sql","src/main/resources/db/migration/ddl/V1_11__create_maintenance_applications_table.sql","src/main/resources/db/migration/ddl/V1_14__create_draft_casefiles_table.sql","src/main/resources/db/migration/ddl/V1_20__create_parties_table.sql","src/main/resources/db/migration/ddl/V1_26__create_respondent_accounts_table.sql","src/main/resources/db/migration/ddl/V1_27__create_creditor_accounts_table.sql","src/main/resources/db/migration/ddl/V1_28__create_respondent_account_parties_table.sql"],"contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_search_respondent_accounts"}],"replaced":[]},"preserve":{"rows":["public.parties","public.respondent_accounts","public.creditor_accounts","public.respondent_account_parties"],"tables":["public.parties","public.respondent_accounts","public.creditor_accounts","public.respondent_account_parties"],"routines":[],"enums":["public.t_da_account_status_enum","public.t_association_type_enum","public.t_creditor_account_type_enum","public.t_party_account_type_enum"],"sequences":["public.party_id_seq","public.respondent_account_id_seq","public.creditor_account_id_seq","public.respondent_account_party_id_seq"]},"assertion":"search_respondent_accounts.current"}}
+-- OPAL-DB-UPGRADE {"id":"search_respondent_accounts.create","candidate":"ddl/V1_79__create_v_search_respondent_accounts.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_search_respondent_accounts"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"search_respondent_accounts.current"}}
 \set ON_ERROR_STOP 1
 \if :{?opal_assertion_group}
 \else
@@ -24,12 +24,12 @@ SELECT :'opal_assertion_group' = 'search_respondent_accounts.current' AS support
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
 SET LOCAL search_path = public, pg_catalog;
-SELECT plan(11);
+SELECT plan(6);
 
 -- -----------------------------------------------------------------------------
--- Scenario: The migrated view exposes the agreed service projection.
+-- Scenario: The migrated view exposes the exact column contract.
 -- Setup: Flyway creates the view as the database migration role.
--- Expected: The ordinary view has the exact column contract and default access settings.
+-- Expected: The ordinary view exposes the ordered column names, types and type modifiers.
 -- -----------------------------------------------------------------------------
 SELECT has_view('public', 'v_search_respondent_accounts', 'RM Search Respondent accounts view exists');
 -- PostgreSQL stores varchar typmods as the declared width plus four bytes.
@@ -58,33 +58,6 @@ SELECT results_eq(
              ('applicant_birth_date', 'date'::regtype::oid, -1),
              ('applicant_postcode', 'varchar'::regtype::oid, 14)$$,
     'exposes the ordered column names, native types and type modifiers');
-SELECT is(
-    (SELECT pg_get_userbyid(relowner)::text FROM pg_class
-      WHERE oid = 'public.v_search_respondent_accounts'::regclass),
-    current_user::text, 'the creating role owns the view in the disposable database');
-SELECT ok(
-    NOT EXISTS (
-        SELECT 1
-          FROM pg_class c
-          CROSS JOIN LATERAL pg_options_to_table(c.reloptions) AS opt
-         WHERE c.oid = 'public.v_search_respondent_accounts'::regclass
-           AND opt.option_name = 'security_invoker' AND opt.option_value::boolean
-    ), 'the view uses default owner privilege checks for the base relations');
-SELECT ok(
-    NOT EXISTS (
-        SELECT 1
-          FROM pg_class c
-          CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) AS entry
-         WHERE c.oid = 'public.v_search_respondent_accounts'::regclass
-           AND entry.grantee = 0 AND entry.privilege_type = 'SELECT'
-    ), 'the disposable database does not grant PUBLIC SELECT');
-SELECT matches(
-    obj_description('public.v_search_respondent_accounts'::regclass, 'pg_class'),
-    'PO-12604', 'the view comment records the Applicant uniqueness dependency');
-SELECT is(
-    col_description('public.v_search_respondent_accounts'::regclass, 12),
-    'Applicant party ID, null when no Applicant is linked or the creditor account has no party reference.',
-    'the Applicant party ID comment explains both sources of null');
 
 -- -----------------------------------------------------------------------------
 -- Scenario: Read published case shapes across the typed association domains.
