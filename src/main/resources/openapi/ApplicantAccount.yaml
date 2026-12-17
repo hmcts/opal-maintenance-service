@@ -66,6 +66,68 @@ paths:
             application/problem+json:
               schema:
                 "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+  "/applicant-accounts/{applicantAccountId}/at-a-glance":
+    get:
+      tags:
+        - "ApplicantAccount"
+      operationId: "getApplicantAccountAtAGlance"
+      summary: "Get Applicant account At a Glance"
+      parameters:
+        -
+          name: "applicantAccountId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            pattern: "^[1-9][0-9]{0,18}$"
+      responses:
+        200:
+          description: "Applicant account At a Glance summary"
+          headers:
+            ETag:
+              description: "Version of the requested creditor account"
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AtAGlanceGetResponse"
+        400:
+          description: "Invalid account identifier"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        401:
+          description: "Authentication required"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        403:
+          description: "Account-view permission required"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        404:
+          description: "Applicant account not found or feature disabled"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        500:
+          description: "Inconsistent account data"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        503:
+          description: "Database unavailable"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
 components:
   schemas:
     GetResponse:
@@ -371,4 +433,167 @@ components:
         other_telephone_number:
           type: string
       required: []
+      x-omit-null-fields: true
+    AtAGlanceGetResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        respondent_account_id:
+          type: "string"
+        respondent_account_number:
+          type: "string"
+        applicant_account_party:
+          $ref: "#/components/schemas/SummaryAccountParty"
+        respondent_individual_details:
+          $ref: "#/components/schemas/RespondentSummaryIndividualDetails"
+        is_creditor:
+          type: "boolean"
+        payout_status:
+          $ref: "#/components/schemas/PayoutStatus"
+      required:
+        - "respondent_account_id"
+        - "respondent_account_number"
+        - "applicant_account_party"
+        - "respondent_individual_details"
+        - "is_creditor"
+      x-omit-null-fields: true
+      allOf:
+        -
+          if:
+            properties:
+              is_creditor:
+                const: true
+            required:
+              - "is_creditor"
+          then:
+            required:
+              - "payout_status"
+          else:
+            not:
+              required:
+                - "payout_status"
+    SummaryAccountParty:
+      type: "object"
+      additionalProperties: false
+      properties:
+        applicant_account_party_id:
+          type: "string"
+        applicant_account_id:
+          type: "string"
+        party_id:
+          type: "string"
+        applicant_account_number:
+          type: "string"
+        applicant_party_type:
+          type: "string"
+          enum:
+            - "Applicant"
+        party_details:
+          $ref: "#/components/schemas/SummaryPartyDetails"
+        address:
+          $ref: "#/components/schemas/Address"
+      required:
+        - "applicant_account_party_id"
+        - "applicant_account_id"
+        - "party_id"
+        - "applicant_account_number"
+        - "applicant_party_type"
+        - "party_details"
+        - "address"
+      x-omit-null-fields: true
+    SummaryPartyDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        party_id:
+          type: "string"
+        organisation:
+          type: "boolean"
+        individual_details:
+          $ref: "#/components/schemas/SummaryIndividualDetails"
+        organisation_details:
+          $ref: "#/components/schemas/SummaryOrganisationDetails"
+      required:
+        - "party_id"
+        - "organisation"
+      x-omit-null-fields: true
+      allOf:
+        -
+          if:
+            properties:
+              organisation:
+                const: true
+          then:
+            required:
+              - "organisation_details"
+            not:
+              required:
+                - "individual_details"
+          else:
+            required:
+              - "individual_details"
+            not:
+              required:
+                - "organisation_details"
+    SummaryIndividualDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        title:
+          type: "string"
+        forenames:
+          type: "string"
+        surname:
+          type: "string"
+        restrict_personal_information:
+          type: "boolean"
+        date_of_birth:
+          type: "string"
+          format: "date"
+        age:
+          type: "string"
+      required:
+        - "forenames"
+        - "surname"
+      x-omit-null-fields: true
+    SummaryOrganisationDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        organisation_name:
+          type: "string"
+      required:
+        - "organisation_name"
+      x-omit-null-fields: true
+    RespondentSummaryIndividualDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        title:
+          type: "string"
+        forenames:
+          type: "string"
+        surname:
+          type: "string"
+        restrict_personal_information:
+          type: "boolean"
+      required:
+        - "forenames"
+        - "surname"
+      x-omit-null-fields: true
+    PayoutStatus:
+      type: "object"
+      additionalProperties: false
+      properties:
+        payment_method:
+          type: "string"
+          enum:
+            - "BACS payments"
+            - "Cheque payments"
+        payment_hold:
+          type: "boolean"
+          description: "Always false for Applicant At a Glance."
+      required:
+        - "payment_method"
+        - "payment_hold"
       x-omit-null-fields: true
