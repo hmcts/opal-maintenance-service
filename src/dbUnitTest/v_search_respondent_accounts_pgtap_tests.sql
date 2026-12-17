@@ -9,7 +9,7 @@
  * ----------  --------------------  ------------  ----------------------------------------
  * 10/12/2026  Senna Semakula-Buuza   PO-12574      Add the initial view test suite.
  */
--- OPAL-DB-UPGRADE {"id":"search_respondent_accounts.create","candidate":"ddl/V1_79__create_v_search_respondent_accounts.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_search_respondent_accounts"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"search_respondent_accounts.current"}}
+-- OPAL-DB-UPGRADE {"id":"search_respondent_accounts.create","candidate":"ddl/V1_83__create_v_search_respondent_accounts.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_search_respondent_accounts"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"search_respondent_accounts.current"}}
 \set ON_ERROR_STOP 1
 \if :{?opal_assertion_group}
 \else
