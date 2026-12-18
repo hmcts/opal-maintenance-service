@@ -135,9 +135,10 @@ sufficient validation.
 
 ## Flyway migrations
 
-- Treat every committed or deployed migration as immutable. Correct an applied
-  migration with a later forward migration; never edit, rename, delete, or
-  renumber it.
+- Protect migrations on the target branch and those applied to a retained
+  database. Correct applied history with a later forward migration. Follow the
+  [PR renumbering rules](DATABASE_MIGRATIONS.md#immutability-and-forward-fixes)
+  for additions, check-only results and deployment eligibility.
 - Allocate migration versions across the complete migration tree, not separately
   within each environment directory.
 - Keep schema changes in `ddl`. Put data only in `allEnvs` or the named

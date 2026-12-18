@@ -63,14 +63,11 @@ public class PublicationQaParty {
     @Column(name = "postcode", length = 10)
     private String postcode;
 
-    @Column(name = "telephone_home", length = 35)
-    private String telephoneHome;
+    @Column(name = "main_telephone_number", length = 35)
+    private String mainTelephoneNumber;
 
-    @Column(name = "telephone_business", length = 35)
-    private String telephoneBusiness;
-
-    @Column(name = "telephone_mobile", length = 35)
-    private String telephoneMobile;
+    @Column(name = "other_telephone_number", length = 35)
+    private String otherTelephoneNumber;
 
     @Column(name = "email_1", length = 80)
     private String email1;
@@ -114,9 +111,8 @@ public class PublicationQaParty {
         addressLine4 = source.addressLine4;
         addressLine5 = source.addressLine5;
         postcode = source.postcode;
-        telephoneHome = source.telephoneHome;
-        telephoneBusiness = source.telephoneBusiness;
-        telephoneMobile = source.telephoneMobile;
+        mainTelephoneNumber = source.mainTelephoneNumber;
+        otherTelephoneNumber = source.otherTelephoneNumber;
         email1 = source.email1;
         email2 = source.email2;
         restrictPersonalInformation = source.restrictPersonalInformation;
@@ -186,16 +182,12 @@ public class PublicationQaParty {
         return postcode;
     }
 
-    public String getTelephoneHome() {
-        return telephoneHome;
+    public String getMainTelephoneNumber() {
+        return mainTelephoneNumber;
     }
 
-    public String getTelephoneBusiness() {
-        return telephoneBusiness;
-    }
-
-    public String getTelephoneMobile() {
-        return telephoneMobile;
+    public String getOtherTelephoneNumber() {
+        return otherTelephoneNumber;
     }
 
     public String getEmail1() {
@@ -251,7 +243,7 @@ public class PublicationQaParty {
             title, birthDate, nationalInsuranceNumber,
             addressLine1, addressLine2, addressLine3,
             addressLine4, addressLine5, postcode,
-            telephoneHome, telephoneBusiness, telephoneMobile,
+            mainTelephoneNumber, otherTelephoneNumber,
             email1, email2, restrictPersonalInformation,
             restrictionReason, countryId, accountType,
             lastChangedDate
@@ -340,18 +332,13 @@ public class PublicationQaParty {
             return this;
         }
 
-        public Builder telephoneHome(String field) {
-            value.telephoneHome = field;
+        public Builder mainTelephoneNumber(String field) {
+            value.mainTelephoneNumber = field;
             return this;
         }
 
-        public Builder telephoneBusiness(String field) {
-            value.telephoneBusiness = field;
-            return this;
-        }
-
-        public Builder telephoneMobile(String field) {
-            value.telephoneMobile = field;
+        public Builder otherTelephoneNumber(String field) {
+            value.otherTelephoneNumber = field;
             return this;
         }
 
