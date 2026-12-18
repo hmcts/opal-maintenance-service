@@ -219,8 +219,8 @@ public class ApplicantAccountAmendmentService {
         JsonNode contact = form.path("contact_details");
         result.put("email_1", text(contact, "primary_email_address"));
         result.put("email_2", text(contact, "secondary_email_address"));
-        result.put("telephone_home", text(contact, "main_telephone_number"));
-        result.put("telephone_mobile", text(contact, "other_telephone_number"));
+        result.put("main_telephone_number", text(contact, "main_telephone_number"));
+        result.put("other_telephone_number", text(contact, "other_telephone_number"));
         return result;
     }
 

@@ -16,8 +16,8 @@ import java.util.stream.Collectors;
 public class ApplicantAccountAmendmentRepository {
     private static final Set<String> PARTY_COLUMNS = Set.of("title", "forenames", "surname", "birth_date",
         "organisation_name", "foreign_authority_reference", "address_line_1", "address_line_2", "address_line_3",
-        "address_line_4", "address_line_5", "postcode", "country_id", "email_1", "email_2", "telephone_home",
-        "telephone_mobile", "restrict_personal_information", "restriction_reason", "last_changed_date");
+        "address_line_4", "address_line_5", "postcode", "country_id", "email_1", "email_2", "main_telephone_number",
+        "other_telephone_number", "restrict_personal_information", "restriction_reason", "last_changed_date");
     private static final Set<String> CONTACT_COLUMNS = Set.of("name_organisation", "relationship", "reference",
         "address_line_1", "address_line_2", "address_line_3", "address_line_4", "address_line_5",
         "postcode", "country");

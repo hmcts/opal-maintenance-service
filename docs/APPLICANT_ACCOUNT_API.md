@@ -203,7 +203,9 @@ ID/sequence, new aliases receive generated IDs, and absent aliases are removed.
 Omitted/null optional values clear; required values and supplied optional objects
 must validate. Individual Applicants require a surname; forenames may be omitted
 or null, allowing unrelated edits to preserve surname-only Applicants.
-Countries are checked against stored reference data. Date of birth
+Telephone amendments write the current Party `main_telephone_number` and
+`other_telephone_number` columns introduced by V1_79; omitted or null numbers clear
+the stored values. Countries are checked against stored reference data. Date of birth
 accepts today/past under the live Account object definition and rejects future dates.
 
 The saved GET representation is returned with the new ETag. No-change saves still

@@ -125,6 +125,53 @@ class ApplicantAccountAmendIntegrationTest extends BaseIntegrationTest {
     @Test
     @JiraStory("PO-11779")
     @JiraEpic("PO-6507")
+    void setsBothCurrentPartyTelephoneColumns() throws Exception {
+        var body = unchangedForm();
+        ((ObjectNode) body.path("applicantDetails")).putObject("contact_details")
+            .put("main_telephone_number", "SYNTHETIC_MAIN").put("other_telephone_number", "SYNTHETIC_OTHER");
+
+        mvc.perform(request(body, "\"7\"", true)).andExpect(status().isOk())
+            .andExpect(header().string("ETag", "\"8\""))
+            .andExpect(jsonPath("$.applicant_account_party.contact_details.main_telephone_number")
+                .value("SYNTHETIC_MAIN"))
+            .andExpect(jsonPath("$.applicant_account_party.contact_details.other_telephone_number")
+                .value("SYNTHETIC_OTHER"));
+        assertThat(jdbc.queryForObject("SELECT main_telephone_number FROM parties WHERE party_id=9000000004",
+            String.class)).isEqualTo("SYNTHETIC_MAIN");
+        assertThat(jdbc.queryForObject("SELECT other_telephone_number FROM parties WHERE party_id=9000000004",
+            String.class)).isEqualTo("SYNTHETIC_OTHER");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"omittedContact", "omittedNumbers", "explicitNull"})
+    @JiraStory("PO-11779")
+    @JiraEpic("PO-6507")
+    void clearsBothCurrentPartyTelephoneColumns(String removal) throws Exception {
+        jdbc.update("UPDATE parties SET main_telephone_number = 'SYNTHETIC_MAIN', "
+            + "other_telephone_number = 'SYNTHETIC_OTHER' WHERE party_id = 9000000004");
+        var body = unchangedForm();
+        if (!removal.equals("omittedContact")) {
+            var contact = ((ObjectNode) body.path("applicantDetails")).putObject("contact_details");
+            if (removal.equals("explicitNull")) {
+                contact.putNull("main_telephone_number").putNull("other_telephone_number");
+            }
+        }
+
+        mvc.perform(request(body, "\"7\"", true)).andExpect(status().isOk())
+            .andExpect(header().string("ETag", "\"8\""))
+            .andExpect(jsonPath("$.applicant_account_party.contact_details.main_telephone_number")
+                .doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.applicant_account_party.contact_details.other_telephone_number")
+                .doesNotHaveJsonPath());
+        assertThat(jdbc.queryForObject("SELECT main_telephone_number FROM parties WHERE party_id=9000000004",
+            String.class)).isNull();
+        assertThat(jdbc.queryForObject("SELECT other_telephone_number FROM parties WHERE party_id=9000000004",
+            String.class)).isNull();
+    }
+
+    @Test
+    @JiraStory("PO-11779")
+    @JiraEpic("PO-6507")
     void staleVersionDoesNotWriteAuditOrPublish() throws Exception {
         mvc.perform(request(form(), "\"6\"", true)).andExpect(status().isConflict());
         unchanged();
