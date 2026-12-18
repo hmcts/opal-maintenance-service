@@ -201,7 +201,9 @@ governing-version increment. Party field changes update only the Party timestamp
 alias/contact-only edits preserve both entity timestamps. Retained aliases keep
 ID/sequence, new aliases receive generated IDs, and absent aliases are removed.
 Omitted/null optional values clear; required values and supplied optional objects
-must validate. Countries are checked against stored reference data. Date of birth
+must validate. Individual Applicants require a surname; forenames may be omitted
+or null, allowing unrelated edits to preserve surname-only Applicants.
+Countries are checked against stored reference data. Date of birth
 accepts today/past under the live Account object definition and rejects future dates.
 
 The saved GET representation is returned with the new ETag. No-change saves still

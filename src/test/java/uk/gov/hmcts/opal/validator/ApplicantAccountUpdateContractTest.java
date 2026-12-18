@@ -31,6 +31,32 @@ class ApplicantAccountUpdateContractTest {
     }
 
     @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void acceptsSurnameOnlyApplicant(boolean explicitNull) {
+        var body = form();
+        var individual = (ObjectNode) body.path("applicantDetails").path("party_details").path("individual_details");
+        if (explicitNull) {
+            individual.putNull("forenames");
+        } else {
+            individual.remove("forenames");
+        }
+        assertThatCode(() -> validate(body)).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"omitted", "null", "empty"})
+    void rejectsMissingNullOrEmptySurname(String value) {
+        var body = form();
+        var individual = (ObjectNode) body.path("applicantDetails").path("party_details").path("individual_details");
+        switch (value) {
+            case "omitted" -> individual.remove("surname");
+            case "null" -> individual.putNull("surname");
+            default -> individual.put("surname", "");
+        }
+        assertThatThrownBy(() -> validate(body)).isInstanceOf(RuntimeException.class);
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"party_id", "applicant_account_id", "applicant_account_number", "pay_by_bacs", "version"})
     void rejectsServerOwnedInput(String field) {
         var body = form();

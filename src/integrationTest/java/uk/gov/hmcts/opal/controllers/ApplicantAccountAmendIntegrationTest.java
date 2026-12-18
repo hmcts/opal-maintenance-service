@@ -4,6 +4,8 @@ import com.launchdarkly.sdk.LDContext;
 import com.launchdarkly.sdk.server.interfaces.LDClientInterface;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -88,6 +90,36 @@ class ApplicantAccountAmendIntegrationTest extends BaseIntegrationTest {
             .containsExactly("RM_PARTY:9000000004");
         verify(audit).initialise(9000000003L);
         verify(audit).finalise(eq(9000000003L), eq((short) 1), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @JiraStory("PO-11779")
+    @JiraEpic("PO-6507")
+    void addressOnlyEditPreservesSurnameOnlyApplicant(boolean explicitNull) throws Exception {
+        jdbc.update("UPDATE parties SET forenames = NULL WHERE party_id = 9000000004");
+        var body = unchangedForm();
+        var individual = (ObjectNode) body.path("applicantDetails").path("party_details").path("individual_details");
+        if (explicitNull) {
+            individual.putNull("forenames");
+        } else {
+            individual.remove("forenames");
+        }
+        ((ObjectNode) body.path("applicantDetails").path("address"))
+            .put("address_line_1", "Synthetic updated address");
+
+        mvc.perform(request(body, "\"7\"", true)).andExpect(status().isOk())
+            .andExpect(header().string("ETag", "\"8\""))
+            .andExpect(jsonPath("$.applicant_account_party.party_details.individual_details.forenames")
+                .doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.applicant_account_party.party_details.individual_details.surname")
+                .value("Applicant"));
+        assertThat(jdbc.queryForObject("SELECT forenames FROM parties WHERE party_id=9000000004", String.class))
+            .isNull();
+        assertThat(jdbc.queryForObject("SELECT surname FROM parties WHERE party_id=9000000004", String.class))
+            .isEqualTo("Applicant");
+        assertThat(jdbc.queryForObject("SELECT address_line_1 FROM parties WHERE party_id=9000000004", String.class))
+            .isEqualTo("Synthetic updated address");
     }
 
     @Test

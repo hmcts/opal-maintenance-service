@@ -353,7 +353,9 @@ components:
             - "null"
           "maxLength": 20
         "forenames":
-          "type": "string"
+          "type":
+            - "string"
+            - "null"
           "minLength": 1
           "maxLength": 50
         "surname":
@@ -381,7 +383,6 @@ components:
           "items":
             "$ref": "#/components/schemas/UpdateAlias"
       "required":
-        - "forenames"
         - "surname"
     "UpdateOrganisationDetails":
       "type": "object"
