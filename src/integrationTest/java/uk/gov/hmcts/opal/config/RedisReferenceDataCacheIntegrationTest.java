@@ -2,8 +2,10 @@ package uk.gov.hmcts.opal.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -175,16 +177,25 @@ class RedisReferenceDataCacheIntegrationTest extends BaseIntegrationTest {
         verify(majorCreditorRepository).findMajorCreditors((short) 77, null, true);
         clearInvocations(majorCreditorRepository);
 
+        var account = mock(MajorCreditorRepository.AccountLink.class);
+        when(account.getMajorCreditorId()).thenReturn(901L);
+        when(account.getCreditorAccountId()).thenReturn(8000000001L);
+        when(majorCreditorRepository.findLinkedAccounts((short) 77, List.of(901L)))
+            .thenReturn(List.of(account));
         var cached = majorCreditorService.getMajorCreditors((short) 77, null, true);
 
         assertThat(cacheManager).isInstanceOf(RedisCacheManager.class);
-        assertThat(cached).isEqualTo(first);
+        assertThat(first.getRefData().getFirst().getCreditorAccountId()).isEqualTo(JsonNullable.of(null));
+        assertThat(cached.getCount()).isEqualTo(first.getCount());
         assertThat(cached.getRefData()).singleElement()
             .satisfies(item -> {
+                assertThat(item.getCreditorAccountId()).isEqualTo(JsonNullable.of(8000000001L));
+                assertThat(item.getMajorCreditorId()).isEqualTo(901L);
                 assertThat(item.getCountryId()).isEqualTo(JsonNullable.of(101L));
                 assertThat(item.getCountryName()).isEqualTo(JsonNullable.of("France"));
             });
-        verifyNoInteractions(majorCreditorRepository);
+        verify(majorCreditorRepository).findLinkedAccounts((short) 77, List.of(901L));
+        verifyNoMoreInteractions(majorCreditorRepository);
         assertRedisEntryHasEightHourTtl(MAJOR_CREDITOR_KEY);
     }
 

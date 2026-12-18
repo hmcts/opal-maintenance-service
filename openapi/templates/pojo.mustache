@@ -2,7 +2,7 @@
  * {{description}}{{^description}}{{classname}}{{/description}}{{#isDeprecated}}
  * @deprecated{{/isDeprecated}}
  */
-@{{jacksonPackage}}.annotation.JsonInclude({{jacksonPackage}}.annotation.JsonInclude.Include.ALWAYS)
+@{{jacksonPackage}}.annotation.JsonInclude({{jacksonPackage}}.annotation.JsonInclude.Include.{{#vendorExtensions.x-omit-null-fields}}NON_NULL{{/vendorExtensions.x-omit-null-fields}}{{^vendorExtensions.x-omit-null-fields}}ALWAYS{{/vendorExtensions.x-omit-null-fields}})
 {{>additionalModelTypeAnnotations}}
 {{#isDeprecated}}
 @Deprecated

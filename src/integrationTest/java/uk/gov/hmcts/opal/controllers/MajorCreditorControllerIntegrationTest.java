@@ -188,6 +188,7 @@ class MajorCreditorControllerIntegrationTest extends BaseIntegrationTest {
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.count").value(1))
             .andExpect(jsonPath("$.refData[0].major_creditor_id").value(901))
+            .andExpect(jsonPath("$.refData[0].creditor_account_id").value(nullValue()))
             .andExpect(jsonPath("$.refData[0].business_unit_id").value(77))
             .andExpect(jsonPath("$.refData[0].major_creditor_code").value("0123"))
             .andExpect(jsonPath("$.refData[0].name").value("Example Creditor"))

@@ -1,0 +1,1252 @@
+---
+openapi: 3.1.1
+info:
+  title: Opal Maintenance Service - Applicant account
+  version: 1.0.0
+paths:
+  "/applicant-accounts/{applicantAccountId}":
+    patch:
+      "tags":
+        - "ApplicantAccount"
+      "operationId": "updateApplicantAccount"
+      "summary": "Save the complete authorised Applicant form"
+      "parameters":
+        -
+          "name": "applicantAccountId"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "pattern": "^[1-9][0-9]{0,18}$"
+        -
+          "name": "If-Match"
+          "in": "header"
+          "required": true
+          "schema":
+            "type": "string"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/UpdateRequest"
+      "responses":
+        "200":
+          "description": "Saved Applicant form"
+          "headers":
+            "ETag":
+              "description": "Updated governing creditor account version"
+              "schema":
+                "type": "string"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/GetResponse"
+        "400":
+          "description": "Invalid complete Applicant form or If-Match"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        "401":
+          "description": "Authentication required"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        "403":
+          "description": "Account amendment not authorised"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        "404":
+          "description": "Applicant not found or feature disabled"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        "409":
+          "description": "Account version conflict"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        "500":
+          "description": "Inconsistent account or audit failure"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        "503":
+          "description": "Database unavailable"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+    get:
+      tags:
+      - ApplicantAccount
+      operationId: getApplicantAccount
+      summary: Get full Applicant account details
+      parameters:
+      - name: applicantAccountId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+      responses:
+        '200':
+          description: Applicable Applicant details
+          headers:
+            ETag:
+              description: Version of the requested creditor account
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/GetResponse"
+        '400':
+          description: Invalid account identifier
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        '403':
+          description: Account-view permission required
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        '404':
+          description: Applicant account not found or feature disabled
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        '500':
+          description: Inconsistent account data
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        '503':
+          description: Database unavailable
+          content:
+            application/problem+json:
+              schema:
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+  "/applicant-accounts/{applicantAccountId}/at-a-glance":
+    get:
+      tags:
+        - "ApplicantAccount"
+      operationId: "getApplicantAccountAtAGlance"
+      summary: "Get Applicant account At a Glance"
+      parameters:
+        -
+          name: "applicantAccountId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            pattern: "^[1-9][0-9]{0,18}$"
+      responses:
+        200:
+          description: "Applicant account At a Glance summary"
+          headers:
+            ETag:
+              description: "Version of the requested creditor account"
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AtAGlanceGetResponse"
+        400:
+          description: "Invalid account identifier"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        401:
+          description: "Authentication required"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        403:
+          description: "Account-view permission required"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        404:
+          description: "Applicant account not found or feature disabled"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        500:
+          description: "Inconsistent account data"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+        503:
+          description: "Database unavailable"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "./common.yaml#/components/schemas/ProblemDetail"
+  "/applicant-accounts/{applicantAccountId}/header-summary":
+    get:
+      tags:
+        - ApplicantAccount
+      operationId: getApplicantAccountHeaderSummary
+      summary: Get Applicant account header summary
+      parameters:
+        - name: applicantAccountId
+          in: path
+          required: true
+          description: Positive decimal creditor account identifier, at most 9223372036854775807.
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]{0,18}$'
+      responses:
+        '200':
+          description: Applicant account header summary
+          headers:
+            ETag:
+              description: Version of the requested creditor account, matching body version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeaderSummaryResponse'
+        '400':
+          description: Invalid account identifier
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '403':
+          description: Account-view permission required
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '404':
+          description: Applicant account not found or feature disabled
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '500':
+          description: Inconsistent account data
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '503':
+          description: Database unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+components:
+  schemas:
+    "UpdateRequest":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "applicantDetails":
+          "$ref": "#/components/schemas/UpdateDetails"
+      "required":
+        - "applicantDetails"
+    "UpdateDetails":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "party_details":
+          "$ref": "#/components/schemas/UpdatePartyDetails"
+        "address":
+          "$ref": "#/components/schemas/UpdateAddress"
+        "contact_details":
+          "$ref": "#/components/schemas/UpdateContactDetails"
+        "third_party_details":
+          "$ref": "#/components/schemas/UpdateThirdPartyDetails"
+        "bank_account_type":
+          "$ref": "#/components/schemas/UpdateBankAccountType"
+      "required":
+        - "party_details"
+        - "address"
+      "allOf":
+        -
+          "if":
+            "properties":
+              "party_details":
+                "properties":
+                  "organisation":
+                    "const": true
+          "then":
+            "properties":
+              "third_party_details":
+                "type": "null"
+    "UpdatePartyDetails":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "organisation":
+          "type": "boolean"
+        "individual_details":
+          "$ref": "#/components/schemas/UpdateIndividualDetails"
+        "organisation_details":
+          "$ref": "#/components/schemas/UpdateOrganisationDetails"
+      "required":
+        - "organisation"
+      "allOf":
+        -
+          "if":
+            "properties":
+              "organisation":
+                "const": false
+          "then":
+            "required":
+              - "individual_details"
+            "not":
+              "required":
+                - "organisation_details"
+        -
+          "if":
+            "properties":
+              "organisation":
+                "const": true
+          "then":
+            "required":
+              - "organisation_details"
+            "not":
+              "required":
+                - "individual_details"
+    "UpdateIndividualDetails":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "title":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 20
+        "forenames":
+          "type":
+            - "string"
+            - "null"
+          "minLength": 1
+          "maxLength": 50
+        "surname":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 50
+        "date_of_birth":
+          "type":
+            - "string"
+            - "null"
+          "format": "date"
+        "restrict_personal_information":
+          "type":
+            - "boolean"
+            - "null"
+        "restriction_reason":
+          "type":
+            - "string"
+            - "null"
+        "aliases":
+          "type":
+            - "array"
+            - "null"
+          "maxItems": 5
+          "items":
+            "$ref": "#/components/schemas/UpdateAlias"
+      "required":
+        - "surname"
+    "UpdateOrganisationDetails":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "organisation_name":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 80
+        "foreign_authority_reference":
+          "type": "string"
+          "minLength": 1
+      "required":
+        - "organisation_name"
+        - "foreign_authority_reference"
+    "UpdateAlias":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "alias_id":
+          "type": "string"
+          "pattern": "^[1-9][0-9]*$"
+        "sequence_number":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 5
+        "forenames":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 50
+        "surname":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 50
+      "required":
+        - "sequence_number"
+        - "forenames"
+        - "surname"
+    "UpdateAddress":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "address_line_1":
+          "type": "string"
+          "maxLength": 35
+          "minLength": 1
+        "address_line_2":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 35
+        "address_line_3":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 35
+        "address_line_4":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 35
+        "address_line_5":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 35
+        "postcode":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 10
+        "country":
+          "type": "string"
+          "pattern": "^[1-9][0-9]*$"
+      "required":
+        - "address_line_1"
+        - "country"
+    "UpdateContactDetails":
+      "type":
+        - "object"
+        - "null"
+      "additionalProperties": false
+      "properties":
+        "primary_email_address":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 80
+          "format": "email"
+        "secondary_email_address":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 80
+          "format": "email"
+        "main_telephone_number":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 35
+        "other_telephone_number":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 35
+    "UpdateThirdPartyDetails":
+      "type":
+        - "object"
+        - "null"
+      "additionalProperties": false
+      "properties":
+        "third_party_name":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 40
+        "third_party_relationship":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 40
+        "third_party_reference":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 40
+        "third_party_address":
+          "$ref": "#/components/schemas/UpdateAddress"
+      "required":
+        - "third_party_name"
+        - "third_party_relationship"
+        - "third_party_address"
+    "UpdateBankAccountType":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "bank_account_type":
+          "type": "string"
+          "enum":
+            - "UK Bank"
+            - "Non-UK Bank"
+            - "None or not applicable"
+        "uk_bank_details":
+          "$ref": "#/components/schemas/UpdateUkBankDetails"
+        "non_uk_bank_details":
+          "$ref": "#/components/schemas/UpdateNonUkBankDetails"
+      "required":
+        - "bank_account_type"
+      "allOf":
+        -
+          "if":
+            "properties":
+              "bank_account_type":
+                "const": "UK Bank"
+          "then":
+            "required":
+              - "uk_bank_details"
+            "not":
+              "required":
+                - "non_uk_bank_details"
+        -
+          "if":
+            "properties":
+              "bank_account_type":
+                "const": "Non-UK Bank"
+          "then":
+            "required":
+              - "non_uk_bank_details"
+            "not":
+              "required":
+                - "uk_bank_details"
+        -
+          "if":
+            "properties":
+              "bank_account_type":
+                "const": "None or not applicable"
+          "then":
+            "not":
+              "anyOf":
+                -
+                  "required":
+                    - "uk_bank_details"
+                -
+                  "required":
+                    - "non_uk_bank_details"
+    "UpdateUkBankDetails":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "account_name":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 18
+        "sort_code":
+          "type": "string"
+          "pattern": "^(?:[0-9]{6}|[0-9]{2}-[0-9]{2}-[0-9]{2})$"
+        "account_number":
+          "type": "string"
+          "pattern": "^[0-9]{6,8}$"
+        "payment_reference":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 18
+      "required":
+        - "account_name"
+        - "sort_code"
+        - "account_number"
+        - "payment_reference"
+    "UpdateNonUkBankDetails":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "account_name":
+          "type": "string"
+          "minLength": 1
+        "payment_reference":
+          "type": "string"
+          "minLength": 1
+        "bic_or_swift_code":
+          "type":
+            - "string"
+            - "null"
+        "iban":
+          "type":
+            - "string"
+            - "null"
+        "bank_name":
+          "type":
+            - "string"
+            - "null"
+        "branch_code_or_sort_code":
+          "type":
+            - "string"
+            - "null"
+        "account_number":
+          "type":
+            - "string"
+            - "null"
+      "required":
+        - "account_name"
+        - "payment_reference"
+    GetResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        respondent_account_id:
+          type: string
+        applicant_account_party:
+          "$ref": "#/components/schemas/AccountParty"
+      required:
+      - respondent_account_id
+      - applicant_account_party
+      x-omit-null-fields: true
+    AccountParty:
+      type: object
+      additionalProperties: false
+      properties:
+        applicant_account_party_id:
+          type: string
+        applicant_account_id:
+          type: string
+        party_id:
+          type: string
+        applicant_account_number:
+          type: string
+        applicant_party_type:
+          type: string
+          enum:
+          - Applicant
+        party_details:
+          "$ref": "#/components/schemas/PartyDetails"
+        address:
+          "$ref": "#/components/schemas/Address"
+        contact_details:
+          "$ref": "#/components/schemas/ContactDetails"
+        third_party_details:
+          "$ref": "#/components/schemas/ThirdPartyDetails"
+        bank_account_type:
+          "$ref": "#/components/schemas/BankAccountType"
+      required:
+      - applicant_account_party_id
+      - applicant_account_id
+      - party_id
+      - applicant_account_number
+      - applicant_party_type
+      - party_details
+      - address
+      allOf:
+      - if:
+          properties:
+            party_details:
+              properties:
+                organisation:
+                  const: true
+        then:
+          not:
+            required:
+            - third_party_details
+      x-omit-null-fields: true
+    PartyDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        party_id:
+          type: string
+        organisation:
+          type: boolean
+        individual_details:
+          "$ref": "#/components/schemas/IndividualDetails"
+        organisation_details:
+          "$ref": "#/components/schemas/OrganisationDetails"
+      required:
+      - party_id
+      - organisation
+      allOf:
+      - if:
+          properties:
+            organisation:
+              const: false
+        then:
+          required:
+          - individual_details
+          not:
+            required:
+            - organisation_details
+      - if:
+          properties:
+            organisation:
+              const: true
+        then:
+          required:
+          - organisation_details
+          not:
+            required:
+            - individual_details
+      x-omit-null-fields: true
+    IndividualDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+        forenames:
+          type: string
+        surname:
+          type: string
+        age:
+          type: string
+        restriction_reason:
+          type: string
+        date_of_birth:
+          type: string
+          format: date
+        restrict_personal_information:
+          type: boolean
+        aliases:
+          type: array
+          maxItems: 5
+          items:
+            "$ref": "#/components/schemas/Alias"
+      required:
+      - surname
+      x-omit-null-fields: true
+    Alias:
+      type: object
+      additionalProperties: false
+      properties:
+        alias_id:
+          type: string
+        sequence_number:
+          type: integer
+          minimum: 1
+          maximum: 5
+        forenames:
+          type: string
+        surname:
+          type: string
+      required:
+      - alias_id
+      - sequence_number
+      - forenames
+      - surname
+      x-omit-null-fields: true
+    OrganisationDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        organisation_name:
+          type: string
+        foreign_authority_reference:
+          type: string
+      required:
+      - organisation_name
+      - foreign_authority_reference
+      x-omit-null-fields: true
+    Address:
+      type: object
+      additionalProperties: false
+      properties:
+        address_line_1:
+          type: string
+        address_line_2:
+          type: string
+        address_line_3:
+          type: string
+        address_line_4:
+          type: string
+        address_line_5:
+          type: string
+        postcode:
+          type: string
+        country:
+          type: string
+      required:
+      - address_line_1
+      - country
+      x-omit-null-fields: true
+    ThirdPartyDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        third_party_name:
+          type: string
+        third_party_relationship:
+          type: string
+        third_party_reference:
+          type: string
+        third_party_address:
+          "$ref": "#/components/schemas/Address"
+      required:
+      - third_party_name
+      - third_party_relationship
+      - third_party_address
+      x-omit-null-fields: true
+    BankAccountType:
+      type: object
+      additionalProperties: false
+      properties:
+        bank_account_type:
+          type: string
+          enum:
+          - UK Bank
+          - Non-UK Bank
+          - None or not applicable
+        uk_bank_details:
+          "$ref": "#/components/schemas/UkBankDetails"
+        non_uk_bank_details:
+          "$ref": "#/components/schemas/NonUkBankDetails"
+      required:
+      - bank_account_type
+      allOf:
+      - if:
+          properties:
+            bank_account_type:
+              const: UK Bank
+        then:
+          required:
+          - uk_bank_details
+          not:
+            required:
+            - non_uk_bank_details
+      - if:
+          properties:
+            bank_account_type:
+              const: Non-UK Bank
+        then:
+          required:
+          - non_uk_bank_details
+          not:
+            required:
+            - uk_bank_details
+      - if:
+          properties:
+            bank_account_type:
+              const: None or not applicable
+        then:
+          not:
+            anyOf:
+            - required:
+              - uk_bank_details
+            - required:
+              - non_uk_bank_details
+      x-omit-null-fields: true
+    UkBankDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        account_name:
+          type: string
+          minLength: 1
+        sort_code:
+          type: string
+          minLength: 1
+          pattern: "^[0-9]{6}$"
+        account_number:
+          type: string
+          minLength: 1
+          pattern: "^[0-9]{6,8}$"
+        payment_reference:
+          type: string
+          minLength: 1
+      required:
+      - account_name
+      - sort_code
+      - account_number
+      - payment_reference
+      x-omit-null-fields: true
+    NonUkBankDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        account_name:
+          type: string
+          minLength: 1
+        payment_reference:
+          type: string
+          minLength: 1
+        bic_or_swift_code:
+          type: string
+        iban:
+          type: string
+        bank_name:
+          type: string
+        branch_code_or_sort_code:
+          type: string
+        account_number:
+          type: string
+      required:
+      - account_name
+      - payment_reference
+      x-omit-null-fields: true
+    ContactDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        primary_email_address:
+          type: string
+        secondary_email_address:
+          type: string
+        main_telephone_number:
+          type: string
+        other_telephone_number:
+          type: string
+      required: []
+      x-omit-null-fields: true
+    AtAGlanceGetResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        respondent_account_id:
+          type: "string"
+        respondent_account_number:
+          type: "string"
+        applicant_account_party:
+          $ref: "#/components/schemas/SummaryAccountParty"
+        respondent_individual_details:
+          $ref: "#/components/schemas/RespondentSummaryIndividualDetails"
+        is_creditor:
+          type: "boolean"
+        payout_status:
+          $ref: "#/components/schemas/PayoutStatus"
+      required:
+        - "respondent_account_id"
+        - "respondent_account_number"
+        - "applicant_account_party"
+        - "respondent_individual_details"
+        - "is_creditor"
+      x-omit-null-fields: true
+      allOf:
+        -
+          if:
+            properties:
+              is_creditor:
+                const: true
+            required:
+              - "is_creditor"
+          then:
+            required:
+              - "payout_status"
+          else:
+            not:
+              required:
+                - "payout_status"
+    SummaryAccountParty:
+      type: "object"
+      additionalProperties: false
+      properties:
+        applicant_account_party_id:
+          type: "string"
+        applicant_account_id:
+          type: "string"
+        party_id:
+          type: "string"
+        applicant_account_number:
+          type: "string"
+        applicant_party_type:
+          type: "string"
+          enum:
+            - "Applicant"
+        party_details:
+          $ref: "#/components/schemas/SummaryPartyDetails"
+        address:
+          $ref: "#/components/schemas/Address"
+      required:
+        - "applicant_account_party_id"
+        - "applicant_account_id"
+        - "party_id"
+        - "applicant_account_number"
+        - "applicant_party_type"
+        - "party_details"
+        - "address"
+      x-omit-null-fields: true
+    SummaryPartyDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        party_id:
+          type: "string"
+        organisation:
+          type: "boolean"
+        individual_details:
+          $ref: "#/components/schemas/SummaryIndividualDetails"
+        organisation_details:
+          $ref: "#/components/schemas/SummaryOrganisationDetails"
+      required:
+        - "party_id"
+        - "organisation"
+      x-omit-null-fields: true
+      allOf:
+        -
+          if:
+            properties:
+              organisation:
+                const: true
+          then:
+            required:
+              - "organisation_details"
+            not:
+              required:
+                - "individual_details"
+          else:
+            required:
+              - "individual_details"
+            not:
+              required:
+                - "organisation_details"
+    SummaryIndividualDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        title:
+          type: "string"
+        forenames:
+          type: "string"
+        surname:
+          type: "string"
+        restrict_personal_information:
+          type: "boolean"
+        date_of_birth:
+          type: "string"
+          format: "date"
+        age:
+          type: "string"
+      required:
+        - "surname"
+      x-omit-null-fields: true
+    SummaryOrganisationDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        organisation_name:
+          type: "string"
+      required:
+        - "organisation_name"
+      x-omit-null-fields: true
+    RespondentSummaryIndividualDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        title:
+          type: "string"
+        forenames:
+          type: "string"
+        surname:
+          type: "string"
+        restrict_personal_information:
+          type: "boolean"
+      required:
+        - "surname"
+      x-omit-null-fields: true
+    PayoutStatus:
+      type: "object"
+      additionalProperties: false
+      properties:
+        payment_method:
+          type: "string"
+          enum:
+            - "BACS payments"
+            - "Cheque payments"
+        payment_hold:
+          type: "boolean"
+          description: "Always false for Applicant At a Glance."
+      required:
+        - "payment_method"
+        - "payment_hold"
+      x-omit-null-fields: true
+
+    HeaderSummaryResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        applicant_account_id:
+          type: "string"
+          pattern: "^[1-9][0-9]{0,18}$"
+        respondent_account_id:
+          type: "string"
+          pattern: "^[1-9][0-9]{0,18}$"
+        applicant_account_party_id:
+          type: "string"
+          pattern: "^[1-9][0-9]{0,18}$"
+        party_id:
+          type: "string"
+          pattern: "^[1-9][0-9]{0,18}$"
+        applicant_account_number:
+          type: "string"
+        business_unit_id:
+          type: "integer"
+          minimum: 1
+          maximum: 32767
+        version:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+        account_status_reference:
+          $ref: "#/components/schemas/HeaderAccountStatusReference"
+        party_details:
+          $ref: "#/components/schemas/HeaderPartyDetails"
+        is_creditor:
+          type: "boolean"
+        has_outstanding_case_hearing:
+          type: "boolean"
+          const: false
+        awaiting_payout:
+          type: "number"
+          minimum: 0
+          multipleOf: 0.01
+        payment_hold:
+          type: "boolean"
+      required:
+        - "applicant_account_id"
+        - "respondent_account_id"
+        - "applicant_account_party_id"
+        - "party_id"
+        - "applicant_account_number"
+        - "business_unit_id"
+        - "version"
+        - "account_status_reference"
+        - "party_details"
+        - "is_creditor"
+        - "has_outstanding_case_hearing"
+      x-omit-null-fields: true
+      allOf:
+        -
+          if:
+            properties:
+              is_creditor:
+                const: true
+            required:
+              - "is_creditor"
+          then:
+            required:
+              - "awaiting_payout"
+              - "payment_hold"
+          else:
+            not:
+              anyOf:
+                -
+                  required:
+                    - "awaiting_payout"
+                -
+                  required:
+                    - "payment_hold"
+    HeaderPartyDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        organisation:
+          type: "boolean"
+        individual_details:
+          $ref: "#/components/schemas/HeaderIndividualDetails"
+        organisation_details:
+          $ref: "#/components/schemas/HeaderOrganisationDetails"
+      required:
+        - "organisation"
+      x-omit-null-fields: true
+      allOf:
+        -
+          if:
+            properties:
+              organisation:
+                const: true
+            required:
+              - "organisation"
+          then:
+            required:
+              - "organisation_details"
+            not:
+              required:
+                - "individual_details"
+          else:
+            required:
+              - "individual_details"
+            not:
+              required:
+                - "organisation_details"
+    HeaderIndividualDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        title:
+          type: "string"
+        forenames:
+          type: "string"
+        surname:
+          type: "string"
+      required:
+        - "surname"
+      x-omit-null-fields: true
+    HeaderOrganisationDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        organisation_name:
+          type: "string"
+      required:
+        - "organisation_name"
+      x-omit-null-fields: true
+    HeaderAccountStatusReference:
+      type: "object"
+      additionalProperties: false
+      properties:
+        account_status_code:
+          type: "string"
+          enum:
+            - "L"
+            - "C"
+        account_status_display_name:
+          type: "string"
+          enum:
+            - "Live"
+            - "Completed"
+      required:
+        - "account_status_code"
+        - "account_status_display_name"
+      x-omit-null-fields: true
+      allOf:
+        -
+          if:
+            properties:
+              account_status_code:
+                const: "L"
+          then:
+            properties:
+              account_status_display_name:
+                const: "Live"
+          else:
+            properties:
+              account_status_display_name:
+                const: "Completed"

@@ -21,8 +21,12 @@ external or unresolved references fail initialization.
 Treat these build locations as generated output. Do not edit or commit them.
 Do not maintain a second request schema under source resources.
 
-The generated request envelope remains typed, with only the `Casefile` aggregate
-mapped to Jackson 3 `JsonNode`. Lifecycle date-time fields use `OffsetDateTime`;
+The generated request envelope remains typed, with the `Casefile` aggregate and the
+complete Applicant amendment form
+(`ApplicantAccountUpdateDetails`) mapped to Jackson 3 `JsonNode`. The Applicant
+form uses the same original-byte schema validation boundary to retain explicit
+null removal semantics without relying on Jackson 2 JsonNullable binding.
+Lifecycle date-time fields use `OffsetDateTime`;
 date-only fields remain `LocalDate`. The detailed Casefile OpenAPI schema remains
 the structural validation contract. Annotate concrete controller methods with
 `@OpenApiRequest("DraftCasefileAddRequest")` to validate original request bytes
@@ -110,6 +114,19 @@ rules become materially different.
 Operation-specific requiredness or conditional rules belong in the operation
 contract or an explicitly named operation-specific schema. Keep the canonical
 common object neutral enough for every API that legitimately shares it.
+
+### Conditional response omission
+
+Operation-owned response schemas can set `x-omit-null-fields: true` to generate
+`JsonInclude.Include.NON_NULL`. The default remains `ALWAYS` for existing
+schemas. Use this opt-in where inapplicable or withheld properties must be
+absent, such as Applicant banking and individual/organisation variants. Do not
+change a shared schema's serialization policy to fix one operation without
+checking all its consumers.
+
+Verify the actual serialized generated model against the bundled schema, not
+only a hand-written JSON example. A valid input tree can become an invalid
+response if generated optional properties serialize as `null`.
 
 ## Verification
 
