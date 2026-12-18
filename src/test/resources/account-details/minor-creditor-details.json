@@ -1,0 +1,31 @@
+{
+  "creditor_account_id": "956001",
+  "version_number": "7",
+  "minor_creditor_account_party": {
+    "minor_creditor_party_id": "956011",
+    "minor_creditor_party_type": "Minor creditor",
+    "party_details": {
+      "organisation": false,
+      "individual_details": {
+        "title": "Ms",
+        "forenames": "Helen",
+        "surname": "Carter"
+      }
+    },
+    "address_details": {
+      "address_line_1": "12 Orchard Way",
+      "postcode": "CB2 1AB",
+      "country_id": "956901",
+      "country_name": "United Kingdom"
+    },
+    "bank_account_details": {
+      "bank_account_type": "UK Bank",
+      "uk_bank_details": {
+        "account_name": "Helen Carter",
+        "sort_code": "112233",
+        "account_number": "12345678",
+        "payment_reference": "MAINTENANCE"
+      }
+    }
+  }
+}
