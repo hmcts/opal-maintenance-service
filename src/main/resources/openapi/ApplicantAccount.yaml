@@ -777,7 +777,6 @@ components:
         surname:
           type: "string"
       required:
-        - "forenames"
         - "surname"
       x-omit-null-fields: true
     HeaderOrganisationDetails:

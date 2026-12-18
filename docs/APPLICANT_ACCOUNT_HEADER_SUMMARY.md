@@ -28,8 +28,9 @@ properties. Inapplicable properties are absent, rather than JSON null.
 | `awaiting_payout` | Eligible creditor only: all-date FALSE-only unprocessed sum |
 | `payment_hold` | Eligible creditor only: stored `hold_payout` Boolean |
 
-Name branches are `individual_details` with required `forenames`/`surname` and
-optional `title`, or `organisation_details` with required `organisation_name`.
+Name branches are `individual_details` with required `surname` and
+optional `title`/`forenames` (stored null values are omitted), or
+`organisation_details` with required `organisation_name`.
 A null stored organisation flag denotes an individual, consistent with the
 Account object definition. No address, contact, banking, restriction,
 birth-date, foreign-authority-reference or nested party identifier is returned.
@@ -195,3 +196,65 @@ external test-user environment were selected. Their setup and expected outcomes
 remain as described above. No external LLD publication, rollout, user assignment,
 financial-data completeness, common-contract conformance or logging completion
 is claimed.
+
+
+### PR 442 surname-only regression — 18 December 2026
+
+The review correction makes only Header `forenames` optional, matching
+`CommonObjects.IndividualDetails`, `p_insert_parties` and the real PO-11806 view.
+`surname` remains mandatory. A contract test accepts the omitted property; the
+real repository suite now exercises authenticated HTTP through the service,
+mapper and runtime validator with SQL NULL forenames. It asserts 200, ETag,
+surname and actual property absence, including rejection of JSON null as an
+omission substitute. The fixture change rolls back after each test.
+
+Verification used Java 21, Testcontainers PostgreSQL 17 and PR head `eed975c`.
+Commands below used
+`JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home` and
+`JAVA_TOOL_OPTIONS=`.
+
+- `./gradlew test --tests '*ApplicantAccountHeaderResponseContractTest' --no-daemon`:
+  new surname-only contract case failed before the schema fix.
+- `./gradlew -I /private/tmp/pr442-provider.init.gradle integration --tests '*ApplicantAccountHeaderRepositoryIntegrationTest.realViewSurnameOnlyApplicantReturns200WithForenamesOmitted' --no-daemon`:
+  failed before the schema fix with expected 200, actual 500.
+- `./gradlew -I /private/tmp/pr442-provider.init.gradle test integration --tests '*ApplicantAccountHeader*' --tests '*OpenApiSchemaValidatorTest' --tests '*OpenApiRequestBodyAdviceTest' --no-daemon`:
+  passed after the fix: 806 unit cases and 30 Header integration cases, no
+  failures, errors or skips. The temporary init adds only the unchanged
+  PO-11806 V1_81 migration from revision
+  `9e8ec06f84398aad606a3a297fb5f2fceb5a2d63` to integration resources through
+  the existing Gradle source set. The migration was removed from generated
+  output before the ordinary build; no provider SQL is added to this PR.
+- `./gradlew build --no-daemon`: both `non-live-dev` and `non-live` database
+  profiles passed fresh and registered-upgrade verification. The retained-parent
+  framework, database self-tests, 106 contract metadata and 176 selection
+  regressions passed. The aggregate integration run exposed an unchanged
+  `ApplicantAccountGetIntegrationTest` fixture mismatch: it inserts
+  `main_telephone_number`/`other_telephone_number`, while V1_20 supplies
+  `telephone_home`/`telephone_business`/`telephone_mobile`. Both conflicting
+  definitions are present at PR head `eed975c`; this correction changes neither.
+  `./gradlew build --no-daemon` exited 1 at `integration` after 18m 2s;
+  735 integration cases, 15 failures in that unchanged fixture setup, 36 skips,
+  zero errors. The ordinary Header view cases skip without PO-11806; the
+  separate provider run above executed all ten, including this regression.
+  Full-build success is therefore not claimed.
+- Bundled and packaged OpenAPI bytes match. Generated Header individual details
+  marks forenames optional and retains NON_NULL serialization and required
+  surname. Independent agent review found no qualifying defects.
+
+This is a response-contract relaxation with synthetic regression data. No
+migration, dependency, configuration, authentication or authorisation changes
+are needed. Database-object/upgrade testing requirements do not apply to this
+correction because no database contract changes. Deployment and rollback need
+no additional data work; the existing provider prerequisite still applies.
+Functional and smoke checks remain unexecuted because no compatible running
+service/provider and test-user environment were selected; use that setup to
+verify a surname-only account returns 200 without forenames and health remains
+UP. Existing original-ticket logging, conformance, financial evidence and
+external LLD publication limitations remain unresolved.
+
+The bounded correction is **Not Agent Complete** under the Common Definition
+of Done while the required aggregate build has failing integration cases.
+Remediation is to reconcile the existing Applicant Details telephone fixture
+with its target schema, then rerun `./gradlew integration` and
+`./gradlew build --no-daemon`. The focused Header consumer run above verifies
+this review correction independently of that existing setup failure.

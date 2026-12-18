@@ -29,6 +29,13 @@ class ApplicantAccountHeaderResponseContractTest {
     }
 
     @Test
+    void acceptsSurnameOnlyIndividualHeader() {
+        ObjectNode value = header();
+        ((ObjectNode) value.get("party_details").get("individual_details")).remove("forenames");
+        assertThatCode(() -> validate(value)).doesNotThrowAnyException();
+    }
+
+    @Test
     void acceptsOrganisationNonCreditorHeader() {
         ObjectNode value = header();
         value.put("is_creditor", false).remove(java.util.List.of("awaiting_payout", "payment_hold"));

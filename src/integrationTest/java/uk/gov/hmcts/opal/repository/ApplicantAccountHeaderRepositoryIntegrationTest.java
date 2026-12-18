@@ -1,35 +1,72 @@
 package uk.gov.hmcts.opal.repository;
 
+import com.launchdarkly.sdk.LDContext;
+import com.launchdarkly.sdk.server.interfaces.LDClientInterface;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import uk.gov.hmcts.opal.BaseIntegrationTest;
+import uk.gov.hmcts.opal.authorisation.MaintenancePermission;
+import uk.gov.hmcts.opal.support.DraftCasefileHttpFixture;
 import uk.hmcts.zephyr.automation.junit5.annotations.JiraEpic;
 import uk.hmcts.zephyr.automation.junit5.annotations.JiraStory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Consumer verification requires the separately delivered PO-11806 migration; no replacement view is installed. */
+@AutoConfigureMockMvc
 @TestPropertySource(properties = {"spring.flyway.locations=classpath:db/migration/ddl", "opal.redis.enabled=false",
-    "management.health.redis.enabled=false"})
+    "management.health.redis.enabled=false", "launchdarkly.enabled=true"})
 @Transactional
 @Sql({"/draft-casefile/reference-fixtures.sql", "/applicant-account/header-fixtures.sql"})
 class ApplicantAccountHeaderRepositoryIntegrationTest extends BaseIntegrationTest {
     @Autowired private ApplicantAccountHeaderRepository repository;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private MockMvc mvc;
+    @MockitoBean private LDClientInterface flags;
 
     @BeforeEach
     void requireDeliveredView() {
         assumeTrue(Boolean.TRUE.equals(jdbc.queryForObject(
             "SELECT to_regclass('public.v_applicant_accounts_header') IS NOT NULL", Boolean.class)),
             "PO-11806 view must be delivered; skipped cases are unverified consumer obligations");
+    }
+
+    @Test
+    @JiraStory("PO-11778")
+    @JiraEpic("PO-6507")
+    void realViewSurnameOnlyApplicantReturns200WithForenamesOmitted() throws Exception {
+        jdbc.update("UPDATE parties SET forenames = NULL WHERE party_id = 9000000004");
+        assertThat(repository.findByAccountId(9000000003L).getFirst().forenames()).isNull();
+        when(flags.boolVariation(eq("release-1c-rm-account-details"), any(LDContext.class), eq(false)))
+            .thenReturn(true);
+
+        mvc.perform(get("/applicant-accounts/9000000003/header-summary").with(authentication(
+            DraftCasefileHttpFixture.token((short) 2, MaintenancePermission.SEARCH_AND_VIEW_ACCOUNTS))))
+            .andExpect(status().isOk())
+            .andExpect(header().string("ETag", "\"7\""))
+            .andExpect(jsonPath("$.applicant_account_id").value("9000000003"))
+            .andExpect(jsonPath("$.party_details.organisation").value(false))
+            .andExpect(jsonPath("$.party_details.individual_details.surname").value("Applicant"))
+            .andExpect(jsonPath("$.party_details.individual_details.forenames").doesNotHaveJsonPath());
     }
 
     @Test
