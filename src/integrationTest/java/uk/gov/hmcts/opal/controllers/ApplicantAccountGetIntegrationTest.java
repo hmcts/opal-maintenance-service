@@ -65,8 +65,8 @@ class ApplicantAccountGetIntegrationTest extends BaseIntegrationTest {
                 address_line_1,
                 country_id,
                 restrict_personal_information,
-                main_telephone_number,
-                other_telephone_number
+                telephone_home,
+                telephone_mobile
             ) VALUES (
                 9000000004,
                 false,
