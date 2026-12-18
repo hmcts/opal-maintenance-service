@@ -5,6 +5,85 @@ info:
   version: 1.0.0
 paths:
   "/applicant-accounts/{applicantAccountId}":
+    patch:
+      "tags":
+        - "ApplicantAccount"
+      "operationId": "updateApplicantAccount"
+      "summary": "Save the complete authorised Applicant form"
+      "parameters":
+        -
+          "name": "applicantAccountId"
+          "in": "path"
+          "required": true
+          "schema":
+            "type": "string"
+            "pattern": "^[1-9][0-9]{0,18}$"
+        -
+          "name": "If-Match"
+          "in": "header"
+          "required": true
+          "schema":
+            "type": "string"
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/UpdateRequest"
+      "responses":
+        "200":
+          "description": "Saved Applicant form"
+          "headers":
+            "ETag":
+              "description": "Updated governing creditor account version"
+              "schema":
+                "type": "string"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/GetResponse"
+        "400":
+          "description": "Invalid complete Applicant form or If-Match"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        "401":
+          "description": "Authentication required"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        "403":
+          "description": "Account amendment not authorised"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        "404":
+          "description": "Applicant not found or feature disabled"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        "409":
+          "description": "Account version conflict"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        "500":
+          "description": "Inconsistent account or audit failure"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
+        "503":
+          "description": "Database unavailable"
+          "content":
+            "application/problem+json":
+              "schema":
+                "$ref": "./common.yaml#/components/schemas/ProblemDetail"
     get:
       tags:
       - ApplicantAccount
@@ -192,6 +271,356 @@ paths:
                 $ref: './common.yaml#/components/schemas/ProblemDetail'
 components:
   schemas:
+    "UpdateRequest":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "applicantDetails":
+          "$ref": "#/components/schemas/UpdateDetails"
+      "required":
+        - "applicantDetails"
+    "UpdateDetails":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "party_details":
+          "$ref": "#/components/schemas/UpdatePartyDetails"
+        "address":
+          "$ref": "#/components/schemas/UpdateAddress"
+        "contact_details":
+          "$ref": "#/components/schemas/UpdateContactDetails"
+        "third_party_details":
+          "$ref": "#/components/schemas/UpdateThirdPartyDetails"
+        "bank_account_type":
+          "$ref": "#/components/schemas/UpdateBankAccountType"
+      "required":
+        - "party_details"
+        - "address"
+      "allOf":
+        -
+          "if":
+            "properties":
+              "party_details":
+                "properties":
+                  "organisation":
+                    "const": true
+          "then":
+            "properties":
+              "third_party_details":
+                "type": "null"
+    "UpdatePartyDetails":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "organisation":
+          "type": "boolean"
+        "individual_details":
+          "$ref": "#/components/schemas/UpdateIndividualDetails"
+        "organisation_details":
+          "$ref": "#/components/schemas/UpdateOrganisationDetails"
+      "required":
+        - "organisation"
+      "allOf":
+        -
+          "if":
+            "properties":
+              "organisation":
+                "const": false
+          "then":
+            "required":
+              - "individual_details"
+            "not":
+              "required":
+                - "organisation_details"
+        -
+          "if":
+            "properties":
+              "organisation":
+                "const": true
+          "then":
+            "required":
+              - "organisation_details"
+            "not":
+              "required":
+                - "individual_details"
+    "UpdateIndividualDetails":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "title":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 20
+        "forenames":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 50
+        "surname":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 50
+        "date_of_birth":
+          "type":
+            - "string"
+            - "null"
+          "format": "date"
+        "restrict_personal_information":
+          "type":
+            - "boolean"
+            - "null"
+        "restriction_reason":
+          "type":
+            - "string"
+            - "null"
+        "aliases":
+          "type":
+            - "array"
+            - "null"
+          "maxItems": 5
+          "items":
+            "$ref": "#/components/schemas/UpdateAlias"
+      "required":
+        - "forenames"
+        - "surname"
+    "UpdateOrganisationDetails":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "organisation_name":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 80
+        "foreign_authority_reference":
+          "type": "string"
+          "minLength": 1
+      "required":
+        - "organisation_name"
+        - "foreign_authority_reference"
+    "UpdateAlias":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "alias_id":
+          "type": "string"
+          "pattern": "^[1-9][0-9]*$"
+        "sequence_number":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 5
+        "forenames":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 50
+        "surname":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 50
+      "required":
+        - "sequence_number"
+        - "forenames"
+        - "surname"
+    "UpdateAddress":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "address_line_1":
+          "type": "string"
+          "maxLength": 35
+          "minLength": 1
+        "address_line_2":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 35
+        "address_line_3":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 35
+        "address_line_4":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 35
+        "address_line_5":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 35
+        "postcode":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 10
+        "country":
+          "type": "string"
+          "pattern": "^[1-9][0-9]*$"
+      "required":
+        - "address_line_1"
+        - "country"
+    "UpdateContactDetails":
+      "type":
+        - "object"
+        - "null"
+      "additionalProperties": false
+      "properties":
+        "primary_email_address":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 80
+          "format": "email"
+        "secondary_email_address":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 80
+          "format": "email"
+        "main_telephone_number":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 35
+        "other_telephone_number":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 35
+    "UpdateThirdPartyDetails":
+      "type":
+        - "object"
+        - "null"
+      "additionalProperties": false
+      "properties":
+        "third_party_name":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 40
+        "third_party_relationship":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 40
+        "third_party_reference":
+          "type":
+            - "string"
+            - "null"
+          "maxLength": 40
+        "third_party_address":
+          "$ref": "#/components/schemas/UpdateAddress"
+      "required":
+        - "third_party_name"
+        - "third_party_relationship"
+        - "third_party_address"
+    "UpdateBankAccountType":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "bank_account_type":
+          "type": "string"
+          "enum":
+            - "UK Bank"
+            - "Non-UK Bank"
+            - "None or not applicable"
+        "uk_bank_details":
+          "$ref": "#/components/schemas/UpdateUkBankDetails"
+        "non_uk_bank_details":
+          "$ref": "#/components/schemas/UpdateNonUkBankDetails"
+      "required":
+        - "bank_account_type"
+      "allOf":
+        -
+          "if":
+            "properties":
+              "bank_account_type":
+                "const": "UK Bank"
+          "then":
+            "required":
+              - "uk_bank_details"
+            "not":
+              "required":
+                - "non_uk_bank_details"
+        -
+          "if":
+            "properties":
+              "bank_account_type":
+                "const": "Non-UK Bank"
+          "then":
+            "required":
+              - "non_uk_bank_details"
+            "not":
+              "required":
+                - "uk_bank_details"
+        -
+          "if":
+            "properties":
+              "bank_account_type":
+                "const": "None or not applicable"
+          "then":
+            "not":
+              "anyOf":
+                -
+                  "required":
+                    - "uk_bank_details"
+                -
+                  "required":
+                    - "non_uk_bank_details"
+    "UpdateUkBankDetails":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "account_name":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 18
+        "sort_code":
+          "type": "string"
+          "pattern": "^(?:[0-9]{6}|[0-9]{2}-[0-9]{2}-[0-9]{2})$"
+        "account_number":
+          "type": "string"
+          "pattern": "^[0-9]{6,8}$"
+        "payment_reference":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 18
+      "required":
+        - "account_name"
+        - "sort_code"
+        - "account_number"
+        - "payment_reference"
+    "UpdateNonUkBankDetails":
+      "type": "object"
+      "additionalProperties": false
+      "properties":
+        "account_name":
+          "type": "string"
+          "minLength": 1
+        "payment_reference":
+          "type": "string"
+          "minLength": 1
+        "bic_or_swift_code":
+          "type":
+            - "string"
+            - "null"
+        "iban":
+          "type":
+            - "string"
+            - "null"
+        "bank_name":
+          "type":
+            - "string"
+            - "null"
+        "branch_code_or_sort_code":
+          "type":
+            - "string"
+            - "null"
+        "account_number":
+          "type":
+            - "string"
+            - "null"
+      "required":
+        - "account_name"
+        - "payment_reference"
     GetResponse:
       type: object
       additionalProperties: false

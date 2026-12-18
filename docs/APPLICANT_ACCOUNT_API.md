@@ -68,10 +68,10 @@ then `None or not applicable`. Exactly the applicable details object is
 returned. Incomplete entitled representations fail safely rather than
 returning a body that violates the response schema.
 
-The current target schema stores telephone numbers in `main_telephone_number`
-and `other_telephone_number` following V1_79. The mapper reads these columns
-and retains its legacy `telephone_home`/`telephone_mobile` fallback for older
-row projections. It never exposes `telephone_business` as an invented replacement.
+The current checked-in schema stores telephone numbers in `telephone_home` and
+`telephone_mobile`; PATCH maps the main/other API fields to those columns. The
+GET mapper also supports renamed main/other columns when present in a supplied
+projection. It never exposes `telephone_business` as an invented replacement.
 Country values are the stored reference identifiers
 rendered as Strings; third-party country uses its stored value.
 
@@ -154,8 +154,7 @@ The full GET behavior described above remains unchanged.
 ## Applicant amendment logging component
 
 PO-11779 adds `ApplicantAccountAlterationPersonalDataLogging` as a separate
-component for a future Applicant PATCH save. The PATCH caller is not delivered
-by this component. It must supply only identifiers of individuals whose personal
+component for the Applicant PATCH save. Its caller supplies only identifiers of individuals whose personal
 data actually changed, retaining removed contact IDs before deletion and using
 persisted IDs for new contacts. It calls `publish` once inside the save
 transaction after mutation, flush, audit finalisation and version update.
@@ -170,7 +169,65 @@ throw or replay the business write. This callback does not guarantee delivery
 across a process crash or verify downstream persistence.
 
 Existing GET Consultation logging keeps its lifecycle described above. The new
-component does not determine bank-amendment entitlement, grant permissions,
-implement changed-subject detection or complete the PATCH endpoint. Incoming
-Logging Service identifier support is user-confirmed; deployment verification,
-real PATCH integration tests and external LLD publication remain outstanding.
+component does not determine bank-amendment entitlement or grant permissions;
+the PATCH service below detects changed subjects. Incoming Logging Service
+identifier support is user-confirmed; deployment verification and external LLD
+publication remain outstanding.
+
+
+## Applicant PATCH
+
+`PATCH /applicant-accounts/{applicantAccountId}` accepts a String creditor account
+ID, a required quoted non-negative String `If-Match` version, and exactly one
+complete `applicantDetails` object. Nested field names follow the GET projection.
+The generated request envelope holds a schema-validated JsonNode form, allowing
+explicit null removal without binding optional fields to JsonNullable wrappers.
+Unknown and response-only properties are rejected from the original request.
+
+The controller uses the existing release flag and false fallback. The service
+locks the creditor account, checks `ACCOUNT_MAINTENANCE` (permission 7) in its
+stored owning Maintenance Business Unit, checks the governing version, then locks
+and resolves the Applicant association, party, aliases and contact. It preserves
+account/relationship/party identities and individual/organisation type.
+Edits to a Party or its aliases fail with HTTP 409 if another creditor account or
+Respondent association uses that Party. In-place contact edits similarly reject
+shared creditor/Respondent contacts. Removing this account's contact association
+is allowed and retains any contact still referenced elsewhere. The account's
+permission and version do not authorise changes to another account's shared rows.
+
+One Java transaction and JPA EntityManager connection perform audit initialisation,
+parameterised mutations, flush, audit finalisation with `ACCOUNT_DETAILS`, and
+governing-version increment. Party field changes update only the Party timestamp;
+alias/contact-only edits preserve both entity timestamps. Retained aliases keep
+ID/sequence, new aliases receive generated IDs, and absent aliases are removed.
+Omitted/null optional values clear; required values and supplied optional objects
+must validate. Countries are checked against stored reference data. Date of birth
+accepts today/past under the live Account object definition and rejects future dates.
+
+The saved GET representation is returned with the new ETag. No-change saves still
+advance the governing save token but generate no amendments or processing event.
+The service uses the separate after-commit Alteration component above and never
+invokes the GET Consultation logger for an amendment.
+
+### Explicit delivery limits
+
+Bank-amendment entitlement (GAP-002) remains unresolved by user instruction.
+Permission 11 is used only for response visibility. Submitted banking must match
+the saved banking; any attempted banking change is rejected with HTTP 403 before
+mutation or audit. Omitted withheld banking and pay_by_bacs are preserved.
+A reader entitled to banking must supply the current bank selection in the complete
+form. This fail-closed boundary does not implement authorised banking changes,
+bank clearing or BACS recalculation, and must not be described as full AC5 completion.
+
+The production audit gateway calls the separately owned `p_audit_initialise` and
+`p_audit_finalise` creditor-account signatures. Those routines and the creditor
+audit view are absent from the current migrations. Enablement requires their
+provider delivery and real audit verification; missing routines fail and roll back
+the save, never bypass audit. PATCH integration tests substitute the audit gateway
+while exercising real HTTP, JPA/database changes, transaction rollback and logging.
+They do not establish real audit-view field coverage or amendment records.
+
+Permission assignments, provider rollout, full audit integration and external LLD
+publication remain unverified. Existing common-guidance evidence limitations still
+apply. Keep the operation disabled until these prerequisites and the banking
+policy are resolved. No migration or permission provisioning is introduced here.
