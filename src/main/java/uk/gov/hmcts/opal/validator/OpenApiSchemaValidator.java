@@ -65,6 +65,8 @@ public class OpenApiSchemaValidator {
                 }
                 throw new IllegalStateException("External schema resources are not permitted");
             })));
+        // Share the parsed document; loading every fragment by URI reparses and retains the entire bundle.
+        Schema bundle = registry.getSchema(SchemaLocation.of(BUNDLE_LOCATION), document);
         Schema metaSchema = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
             .getSchema(SchemaLocation.of(SpecificationVersion.DRAFT_2020_12.getDialectId()));
         metaSchema.initializeValidators();
@@ -74,8 +76,8 @@ public class OpenApiSchemaValidator {
                 throw new IllegalStateException("Invalid bundled OpenAPI schema: " + component.getKey());
             }
             String pointerName = component.getKey().replace("~", "~0").replace("/", "~1");
-            Schema schema = registry.getSchema(SchemaLocation.of(
-                BUNDLE_LOCATION + "#/components/schemas/" + pointerName));
+            Schema schema = bundle.getSubSchema(SchemaLocation.of(
+                BUNDLE_LOCATION + "#/components/schemas/" + pointerName).getFragment());
             schema.initializeValidators();
             compiled.put(component.getKey(), schema);
         }

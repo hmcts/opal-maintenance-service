@@ -2,21 +2,41 @@
  * OPAL Program
  *
  * MODULE      : respondent_account_audit_fixture.sql
- * DESCRIPTION : Test-only Respondent audit provider; never apply as a Flyway migration.
+ * DESCRIPTION : Test-only account audit provider; never apply as a Flyway migration.
  *
  * CHANGE HISTORY:
  * Date        Author    Ticket    Nature of Change
  * ----------  --------  --------  ----------------------------------------
  * 30/11/2026  tonymort  PO-11786  Initial provisional audit provider test coverage.
  * 14/12/2026  tonymort  PO-11786  Reuse the migrated amendment-field catalogue table.
+ * 14/12/2026  tonymort  PO-11792  Add guarded creditor audit capability without replacing history.
  */
 DO $ownership$
+DECLARE
+    v_version INTEGER;
 BEGIN
     IF to_regclass('public.amendment_fields') IS NULL THEN
         RAISE EXCEPTION 'PO-11786 provisional audit installation refused: migrated amendment catalogue is required';
     END IF;
-    IF to_regclass('public.amendments') IS NOT NULL
+    IF to_regclass('account_details_contract_fixture.audit_provider') IS NOT NULL THEN
+        SELECT provider_version INTO v_version FROM account_details_contract_fixture.audit_provider
+        WHERE provider_key = 'PO-11786-respondent-audit';
+        IF v_version IS NULL OR v_version NOT IN (2, 3)
+            OR to_regclass('public.amendments') IS NULL
+            OR to_regclass('public.v_audit_respondent_accounts') IS NULL
+            OR to_regprocedure('public.p_audit_initialise(bigint,public.t_associated_record_type_enum)') IS NULL
+            OR to_regprocedure('public.p_audit_finalise(bigint,public.t_associated_record_type_enum,smallint,character varying,character varying)') IS NULL
+            OR (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE n.nspname = 'public' AND p.proname IN ('p_audit_initialise', 'p_audit_finalise')) <> 2
+            OR (v_version = 3 AND to_regclass('public.v_audit_creditor_accounts') IS NULL)
+            OR (v_version = 2 AND to_regclass('public.v_audit_creditor_accounts') IS NOT NULL)
+        THEN
+            RAISE EXCEPTION 'PO-11786 provisional audit installation refused: incompatible owned provider';
+        END IF;
+    ELSIF to_regclass('public.amendments') IS NOT NULL
+        OR to_regclass('public.amendment_id_seq') IS NOT NULL
         OR to_regclass('public.v_audit_respondent_accounts') IS NOT NULL
+        OR to_regclass('public.v_audit_creditor_accounts') IS NOT NULL
         OR EXISTS (
             SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
             WHERE n.nspname = 'public' AND p.proname IN ('p_audit_initialise', 'p_audit_finalise')
@@ -28,15 +48,16 @@ END;
 $ownership$;
 
 CREATE SCHEMA IF NOT EXISTS account_details_contract_fixture;
-CREATE TABLE account_details_contract_fixture.audit_provider (
+CREATE TABLE IF NOT EXISTS account_details_contract_fixture.audit_provider (
     provider_key TEXT PRIMARY KEY,
     provider_version INTEGER NOT NULL
 );
-INSERT INTO account_details_contract_fixture.audit_provider VALUES ('PO-11786-respondent-audit', 2);
+INSERT INTO account_details_contract_fixture.audit_provider VALUES ('PO-11786-respondent-audit', 3)
+ON CONFLICT (provider_key) DO UPDATE SET provider_version = EXCLUDED.provider_version;
 
 -- Flyway V1_67 owns amendment_fields; this fixture only supplies its test catalogue rows.
-CREATE SEQUENCE public.amendment_id_seq AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE CACHE 1;
-CREATE TABLE public.amendments (
+CREATE SEQUENCE IF NOT EXISTS public.amendment_id_seq AS BIGINT START WITH 1 INCREMENT BY 1 NO CYCLE CACHE 1;
+CREATE TABLE IF NOT EXISTS public.amendments (
     amendment_id          BIGINT DEFAULT nextval('public.amendment_id_seq'::regclass) NOT NULL,
     business_unit_id      SMALLINT NOT NULL,
     associated_record_type public.t_associated_record_type_enum NOT NULL,
@@ -55,10 +76,10 @@ CREATE TABLE public.amendments (
         REFERENCES public.amendment_fields (field_code)
 );
 ALTER SEQUENCE public.amendment_id_seq OWNED BY public.amendments.amendment_id;
-CREATE INDEX amendments_business_unit_id_idx ON public.amendments (business_unit_id);
-CREATE INDEX amendments_field_code_idx ON public.amendments (field_code);
+CREATE INDEX IF NOT EXISTS amendments_business_unit_id_idx ON public.amendments (business_unit_id);
+CREATE INDEX IF NOT EXISTS amendments_field_code_idx ON public.amendments (field_code);
 
--- Only Respondent items are supplied; this is not the DB team's full 59-code seed.
+-- Only consumed Respondent/Minor Creditor items are supplied, not the DB team's full seed.
 INSERT INTO public.amendment_fields (field_code, data_item) VALUES
     (1, 'Name'),
     (2, 'Date of birth'),
@@ -101,13 +122,26 @@ INSERT INTO public.amendment_fields (field_code, data_item) VALUES
     (39, 'Third-party address line 5'),
     (40, 'Third-party postcode'),
     (41, 'Third-party country'),
+    (42, 'Bank account type'),
+    (43, 'UK name on account'),
+    (44, 'UK sort code'),
+    (45, 'UK account number'),
+    (46, 'UK payment reference'),
+    (47, 'Non-UK name on account'),
+    (48, 'Non-UK BIC or SWIFT code'),
+    (49, 'Non-UK IBAN'),
+    (50, 'Non-UK payment reference'),
+    (51, 'Non-UK bank name'),
+    (52, 'Non-UK branch or sort code'),
+    (53, 'Non-UK account number'),
     (54, 'Case type'),
     (55, 'Account comment'),
     (56, 'REMO reference'),
     (57, 'Central authority reference'),
-    (58, 'Central authority selection');
+    (58, 'Central authority selection')
+ON CONFLICT (field_code) DO NOTHING;
 
-CREATE VIEW public.v_audit_respondent_accounts AS
+CREATE OR REPLACE VIEW public.v_audit_respondent_accounts AS
 SELECT
     a.respondent_account_id,
     a.casefile_type,
@@ -219,6 +253,44 @@ LEFT JOIN LATERAL (
 COMMENT ON VIEW public.v_audit_respondent_accounts IS
     'PO-11786 provisional Respondent audit projection; replace only through actual provider delivery.';
 
+CREATE OR REPLACE VIEW public.v_audit_creditor_accounts AS
+SELECT
+    a.creditor_account_id,
+    a.business_unit_id,
+    p.party_id AS party_party_id,
+    p.organisation AS party_organisation,
+    p.organisation_name AS party_organisation_name,
+    p.title AS party_title,
+    p.forenames AS party_forenames,
+    p.surname AS party_surname,
+    CASE WHEN p.organisation IS TRUE THEN NULLIF(btrim(p.organisation_name), '')
+        ELSE NULLIF(regexp_replace(btrim(concat_ws(' ', p.title, p.forenames, p.surname)), '\s+', ' ', 'g'), '')
+        END AS party_name,
+    p.address_line_1 AS party_address_line_1,
+    p.address_line_2 AS party_address_line_2,
+    p.address_line_3 AS party_address_line_3,
+    p.address_line_4 AS party_address_line_4,
+    p.address_line_5 AS party_address_line_5,
+    p.postcode AS party_postcode,
+    p.country_id AS party_country_id,
+    a.bank_account_name,
+    a.bank_sort_code,
+    a.bank_account_number,
+    a.bank_account_reference,
+    a.non_uk_bank_detail,
+    CASE
+        WHEN a.non_uk_bank_detail IS NOT NULL AND a.non_uk_bank_detail::jsonb NOT IN ('null'::jsonb, '{}'::jsonb)
+            THEN 'Non-UK Bank'
+        WHEN COALESCE(NULLIF(a.bank_account_name, ''), NULLIF(a.bank_sort_code, ''),
+            NULLIF(a.bank_account_number, ''), NULLIF(a.bank_account_reference, '')) IS NOT NULL THEN 'UK Bank'
+        ELSE 'None or not applicable'
+    END AS bank_account_type
+FROM public.creditor_accounts a
+LEFT JOIN public.parties p ON p.party_id = a.minor_creditor_party_id
+WHERE a.creditor_account_type = 'MN';
+COMMENT ON VIEW public.v_audit_creditor_accounts IS
+    'PO-11792 provisional Minor Creditor audit projection; not full Applicant delivery.';
+
 /**
  * OPAL Program
  * MODULE      : public.p_audit_initialise
@@ -230,13 +302,23 @@ COMMENT ON VIEW public.v_audit_respondent_accounts IS
  * ----------  --------  --------  ----------------------------------------
  * 30/11/2026  tonymort  PO-11786  Initial provisional routine.
  */
-CREATE PROCEDURE public.p_audit_initialise(
+CREATE OR REPLACE PROCEDURE public.p_audit_initialise(
     IN pi_associated_account_id BIGINT,
     IN pi_record_type public.t_associated_record_type_enum
 )
 LANGUAGE plpgsql
 AS $initialise$
 BEGIN
+    IF pi_record_type = 'creditor_accounts' THEN
+        IF pi_associated_account_id IS NULL OR (SELECT count(*) FROM public.v_audit_creditor_accounts
+            WHERE creditor_account_id = pi_associated_account_id) <> 1 THEN
+            RAISE EXCEPTION 'p_audit_initialise: creditor account missing or ambiguous';
+        END IF;
+        DROP TABLE IF EXISTS pg_temp.temp_creditor_account_amendment_list;
+        CREATE TEMPORARY TABLE temp_creditor_account_amendment_list ON COMMIT DROP AS
+            SELECT * FROM public.v_audit_creditor_accounts WHERE creditor_account_id = pi_associated_account_id;
+        RETURN;
+    END IF;
     IF pi_associated_account_id IS NULL OR pi_record_type IS DISTINCT FROM 'respondent_accounts' THEN
         RAISE EXCEPTION 'p_audit_initialise: invalid account or record type';
     END IF;
@@ -270,7 +352,7 @@ $initialise$;
  * ----------  --------  --------  ----------------------------------------
  * 30/11/2026  tonymort  PO-11786  Initial provisional routine.
  */
-CREATE PROCEDURE public.p_audit_finalise(
+CREATE OR REPLACE PROCEDURE public.p_audit_finalise(
     IN pi_associated_account_id BIGINT,
     IN pi_record_type public.t_associated_record_type_enum,
     IN pi_business_unit_id SMALLINT,
@@ -283,7 +365,123 @@ DECLARE
     v_before public.v_audit_respondent_accounts%ROWTYPE;
     v_after public.v_audit_respondent_accounts%ROWTYPE;
     v_change RECORD;
+    v_before_creditor public.v_audit_creditor_accounts%ROWTYPE;
+    v_after_creditor public.v_audit_creditor_accounts%ROWTYPE;
 BEGIN
+    IF pi_record_type = 'creditor_accounts' THEN
+        IF pi_associated_account_id IS NULL OR pi_business_unit_id IS NULL
+            OR pi_amended_by IS NULL OR btrim(pi_amended_by) = '' OR length(pi_amended_by) > 20
+            OR pi_function_code IS DISTINCT FROM 'ACCOUNT_DETAILS' THEN
+            RAISE EXCEPTION 'p_audit_finalise: invalid required creditor metadata';
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM public.creditor_accounts WHERE creditor_account_id = pi_associated_account_id
+            AND business_unit_id = pi_business_unit_id AND creditor_account_type = 'MN') THEN
+            RAISE EXCEPTION 'p_audit_finalise: creditor account or stored Business Unit mismatch';
+        END IF;
+        IF to_regclass('pg_temp.temp_creditor_account_amendment_list') IS NULL THEN
+            RAISE EXCEPTION 'p_audit_finalise: creditor before-image missing';
+        END IF;
+        SELECT * INTO STRICT v_before_creditor FROM pg_temp.temp_creditor_account_amendment_list;
+        IF v_before_creditor.creditor_account_id IS DISTINCT FROM pi_associated_account_id THEN
+            RAISE EXCEPTION 'p_audit_finalise: creditor before-image account mismatch';
+        END IF;
+        SELECT * INTO STRICT v_after_creditor FROM public.v_audit_creditor_accounts
+        WHERE creditor_account_id = pi_associated_account_id;
+        FOR v_change IN
+            SELECT * FROM (VALUES
+                (1, 'Name',
+                    NULLIF(v_before_creditor.party_name::text, ''), NULLIF(v_after_creditor.party_name::text, ''),
+                    NULLIF(v_before_creditor.party_name::text, ''), NULLIF(v_after_creditor.party_name::text, '')),
+                (5, 'Address line 1',
+                    NULLIF(v_before_creditor.party_address_line_1::text, ''), NULLIF(v_after_creditor.party_address_line_1::text, ''),
+                    NULLIF(v_before_creditor.party_address_line_1::text, ''), NULLIF(v_after_creditor.party_address_line_1::text, '')),
+                (6, 'Address line 2',
+                    NULLIF(v_before_creditor.party_address_line_2::text, ''), NULLIF(v_after_creditor.party_address_line_2::text, ''),
+                    NULLIF(v_before_creditor.party_address_line_2::text, ''), NULLIF(v_after_creditor.party_address_line_2::text, '')),
+                (7, 'Address line 3',
+                    NULLIF(v_before_creditor.party_address_line_3::text, ''), NULLIF(v_after_creditor.party_address_line_3::text, ''),
+                    NULLIF(v_before_creditor.party_address_line_3::text, ''), NULLIF(v_after_creditor.party_address_line_3::text, '')),
+                (8, 'Address line 4',
+                    NULLIF(v_before_creditor.party_address_line_4::text, ''), NULLIF(v_after_creditor.party_address_line_4::text, ''),
+                    NULLIF(v_before_creditor.party_address_line_4::text, ''), NULLIF(v_after_creditor.party_address_line_4::text, '')),
+                (9, 'Address line 5',
+                    NULLIF(v_before_creditor.party_address_line_5::text, ''), NULLIF(v_after_creditor.party_address_line_5::text, ''),
+                    NULLIF(v_before_creditor.party_address_line_5::text, ''), NULLIF(v_after_creditor.party_address_line_5::text, '')),
+                (10, 'Postcode',
+                    NULLIF(v_before_creditor.party_postcode::text, ''), NULLIF(v_after_creditor.party_postcode::text, ''),
+                    NULLIF(v_before_creditor.party_postcode::text, ''), NULLIF(v_after_creditor.party_postcode::text, '')),
+                (11, 'Country',
+                    NULLIF(v_before_creditor.party_country_id::text, ''), NULLIF(v_after_creditor.party_country_id::text, ''),
+                    (SELECT country_name FROM public.countries WHERE country_id = v_before_creditor.party_country_id), (SELECT country_name FROM public.countries WHERE country_id = v_after_creditor.party_country_id)),
+                (42, 'Bank account type',
+                    NULLIF(v_before_creditor.bank_account_type::text, ''), NULLIF(v_after_creditor.bank_account_type::text, ''),
+                    NULLIF(v_before_creditor.bank_account_type::text, ''), NULLIF(v_after_creditor.bank_account_type::text, '')),
+                (43, 'UK name on account',
+                    NULLIF(v_before_creditor.bank_account_name::text, ''), NULLIF(v_after_creditor.bank_account_name::text, ''),
+                    NULLIF(v_before_creditor.bank_account_name::text, ''), NULLIF(v_after_creditor.bank_account_name::text, '')),
+                (44, 'UK sort code',
+                    NULLIF(v_before_creditor.bank_sort_code::text, ''), NULLIF(v_after_creditor.bank_sort_code::text, ''),
+                    NULLIF(v_before_creditor.bank_sort_code::text, ''), NULLIF(v_after_creditor.bank_sort_code::text, '')),
+                (45, 'UK account number',
+                    NULLIF(v_before_creditor.bank_account_number::text, ''), NULLIF(v_after_creditor.bank_account_number::text, ''),
+                    NULLIF(v_before_creditor.bank_account_number::text, ''), NULLIF(v_after_creditor.bank_account_number::text, '')),
+                (46, 'UK payment reference',
+                    NULLIF(v_before_creditor.bank_account_reference::text, ''), NULLIF(v_after_creditor.bank_account_reference::text, ''),
+                    NULLIF(v_before_creditor.bank_account_reference::text, ''), NULLIF(v_after_creditor.bank_account_reference::text, '')),
+                (47, 'Non-UK name on account',
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'account_name', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'account_name', ''),
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'account_name', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'account_name', '')),
+                (48, 'Non-UK BIC or SWIFT code',
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'bic_or_swift_code', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'bic_or_swift_code', ''),
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'bic_or_swift_code', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'bic_or_swift_code', '')),
+                (49, 'Non-UK IBAN',
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'iban', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'iban', ''),
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'iban', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'iban', '')),
+                (50, 'Non-UK payment reference',
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'payment_reference', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'payment_reference', ''),
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'payment_reference', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'payment_reference', '')),
+                (51, 'Non-UK bank name',
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'bank_name', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'bank_name', ''),
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'bank_name', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'bank_name', '')),
+                (52, 'Non-UK branch or sort code',
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'branch_code_or_sort_code', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'branch_code_or_sort_code', ''),
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'branch_code_or_sort_code', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'branch_code_or_sort_code', '')),
+                (53, 'Non-UK account number',
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'account_number', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'account_number', ''),
+                    NULLIF(v_before_creditor.non_uk_bank_detail::jsonb->>'account_number', ''), NULLIF(v_after_creditor.non_uk_bank_detail::jsonb->>'account_number', ''))
+            ) AS item(field_code, data_item, old_key, new_key, old_value, new_value)
+            WHERE old_key IS DISTINCT FROM new_key
+        LOOP
+            IF (SELECT count(*) FROM public.amendment_fields WHERE data_item = v_change.data_item) <> 1
+                OR NOT EXISTS (SELECT 1 FROM public.amendment_fields
+                    WHERE field_code = v_change.field_code AND data_item = v_change.data_item) THEN
+                RAISE EXCEPTION 'p_audit_finalise: required creditor amendment mapping missing or ambiguous';
+            END IF;
+            INSERT INTO public.amendments (
+                business_unit_id,
+                associated_record_type,
+                associated_record_id,
+                amended_date,
+                amended_by,
+                field_code,
+                old_value,
+                new_value,
+                function_code
+            ) VALUES (
+                pi_business_unit_id,
+                pi_record_type,
+                pi_associated_account_id::text,
+                clock_timestamp() AT TIME ZONE 'UTC',
+                pi_amended_by,
+                v_change.field_code,
+                v_change.old_value,
+                v_change.new_value,
+                pi_function_code
+            );
+        END LOOP;
+        DROP TABLE pg_temp.temp_creditor_account_amendment_list;
+        RETURN;
+    END IF;
     IF pi_associated_account_id IS NULL OR pi_record_type IS DISTINCT FROM 'respondent_accounts'
         OR pi_business_unit_id IS NULL OR pi_amended_by IS NULL OR btrim(pi_amended_by) = ''
         OR length(pi_amended_by) > 20 OR pi_function_code IS DISTINCT FROM 'ACCOUNT_DETAILS' THEN

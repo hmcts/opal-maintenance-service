@@ -27,6 +27,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import uk.gov.hmcts.common.exceptions.standard.UnauthorizedException;
 import uk.gov.hmcts.opal.common.controllers.advice.OpalProblemDetailFactory;
 import uk.gov.hmcts.opal.exception.ResourceConflictException;
+import uk.gov.hmcts.opal.exception.CreditorAccountAuditException;
 import uk.gov.hmcts.opal.exception.RespondentAccountAuditException;
 
 import java.sql.SQLNonTransientConnectionException;
@@ -131,7 +132,8 @@ public class MaintenanceGlobalExceptionHandler {
             "optimistic-locking", null);
     }
 
-    @ExceptionHandler({IllegalStateException.class, RespondentAccountAuditException.class})
+    @ExceptionHandler({IllegalStateException.class, RespondentAccountAuditException.class,
+        CreditorAccountAuditException.class})
     public ResponseEntity<ProblemDetail> handleInternalServerException(RuntimeException exception) {
         return internalServerErrorResponse();
     }
