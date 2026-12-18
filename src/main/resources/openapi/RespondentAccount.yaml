@@ -2,9 +2,77 @@ openapi: 3.1.1
 info:
   title: Opal Maintenance Service
   version: 1.0.0
-  description: Respondent Account At a Glance
+  description: Respondent Account Header and At a Glance reads
 
 paths:
+  /respondent-accounts/{respondentAccountId}/header-summary:
+    get:
+      tags: [Respondent Account]
+      operationId: getRespondentAccountHeaderSummary
+      summary: Gets the Respondent account Header Summary
+      description: >-
+        Requires Search and View Accounts in the owning Business Unit and the
+        release-1c-rm-account-details feature flag. Returns the governing
+        Respondent version in the body and quoted ETag, stored financial values
+        and the distinct Respondent association and Party identifiers.
+      security:
+        - RespondentAccountBearerAuth: []
+      parameters:
+        - name: respondentAccountId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Respondent account Header Summary
+          headers:
+            ETag:
+              description: Opaque governing Respondent account version
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HeaderResponse'}
+        '400':
+          description: Invalid account identifier
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '403':
+          description: Required owning-Business-Unit permission is absent
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '404':
+          description: Account not found or Feature Disabled
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '406':
+          description: Unsupported response media type
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '408':
+          description: Database read timeout
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '500':
+          description: Response preparation failed or Header rows are ambiguous
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '503':
+          description: Database unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+
   /respondent-accounts/{respondentAccountId}/at-a-glance:
     get:
       tags: [Respondent Account]
@@ -251,6 +319,79 @@ components:
         organisation_name:
           type: string
           x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+
+    HeaderResponse:
+      type: object
+      additionalProperties: false
+      required: [respondent_account_id, respondent_account_party_id, party_id, account_number, account_type,
+                 business_unit, case_type, account_status_reference, individual_details, payment_state_summary,
+                 version_number, enforcement_status_summary, has_outstanding_case_hearing]
+      properties:
+        respondent_account_id: {type: string}
+        respondent_account_party_id: {type: string}
+        party_id: {type: string}
+        account_number: {type: string}
+        account_type: {type: string, const: Respondent}
+        business_unit: {$ref: '#/components/schemas/HeaderBusinessUnit'}
+        case_type:
+          type: [string, 'null']
+          nullable: true
+          enum: ['REMO In', 'REMO Out', 'REMO Out (CMS)', null]
+        account_status_reference: {$ref: '#/components/schemas/HeaderStatusReference'}
+        individual_details: {$ref: '#/components/schemas/HeaderIndividual'}
+        payment_state_summary: {$ref: '#/components/schemas/HeaderPaymentState'}
+        version_number:
+          type: string
+          description: Opaque governing Respondent version, also returned as the quoted ETag.
+        enforcement_status_summary:
+          type: [object, 'null']
+          nullable: true
+          readOnly: true
+          additionalProperties: false
+        has_outstanding_case_hearing: {type: boolean}
+      if:
+        required: [enforcement_status_summary, has_outstanding_case_hearing]
+      then:
+        properties:
+          enforcement_status_summary: {const: null}
+          has_outstanding_case_hearing: {const: false}
+
+    HeaderBusinessUnit:
+      type: object
+      additionalProperties: false
+      required: [business_unit_id, business_unit_code, business_unit_name]
+      properties:
+        business_unit_id: {type: integer, format: int16}
+        business_unit_code: {type: string}
+        business_unit_name: {type: string}
+
+    HeaderStatusReference:
+      type: object
+      additionalProperties: false
+      required: [account_status_code, account_status_display_name]
+      properties:
+        account_status_code: {type: string, enum: [L, C]}
+        account_status_display_name: {type: string, enum: [Live, Completed]}
+
+    HeaderIndividual:
+      type: object
+      additionalProperties: false
+      required: [forenames, surname]
+      properties:
+        title:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        forenames: {type: string}
+        surname: {type: string}
+
+    HeaderPaymentState:
+      type: object
+      additionalProperties: false
+      required: [balance, arrears, date_arrears_last_updated]
+      properties:
+        balance: {type: number, multipleOf: 0.01}
+        arrears: {type: number, multipleOf: 0.01}
+        date_arrears_last_updated: {type: string, format: date}
 
     AuthoritySummary:
       type: object

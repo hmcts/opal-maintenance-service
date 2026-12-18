@@ -11,6 +11,8 @@ import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCat
 import uk.gov.hmcts.opal.generated.model.RespondentAccountApplicantIndividual;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountApplicantSummary;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountAtAGlanceResponse;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountHeaderIndividual;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountHeaderResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountSummaryAddress;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountSummaryContact;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountSummaryIndividual;
@@ -42,7 +44,23 @@ public class ConsultationLogger {
         MaintenanceUser user,
         Instant occurredAt
     ) {
-        var partyIdsByCategory = resolve(respondentPartyId, response);
+        publishConsultation(resolve(respondentPartyId, response), user, occurredAt);
+    }
+
+    /** Header returns its Party ID, so no separate identifier is needed from the stored projection. */
+    public void logConsultation(
+        RespondentAccountHeaderResponse response,
+        MaintenanceUser user,
+        Instant occurredAt
+    ) {
+        publishConsultation(resolve(response), user, occurredAt);
+    }
+
+    private void publishConsultation(
+        Map<ParticipantCategory, List<Long>> partyIdsByCategory,
+        MaintenanceUser user,
+        Instant occurredAt
+    ) {
         if (!partyIdsByCategory.isEmpty()) {
             publisher.publishEvent(new RespondentAccountPersonalDataEvent(
                 user.userId(),
@@ -81,6 +99,13 @@ public class ConsultationLogger {
         return partyIdsByCategory;
     }
 
+    private Map<ParticipantCategory, List<Long>> resolve(RespondentAccountHeaderResponse response) {
+        if (personalDetailsPresent(response.getIndividualDetails())) {
+            return Map.of(RESPONDENT, List.of(requirePartyId(response.getPartyId())));
+        }
+        return Map.of();
+    }
+
     private static boolean containsApplicantPersonalDetails(RespondentAccountApplicantSummary applicant) {
         if (applicant != null && applicantPersonalDetailsPresent(applicant.getPartyDetails())) {
             return true;
@@ -113,6 +138,16 @@ public class ConsultationLogger {
             throw new IllegalStateException("Returned personal data has no Party identifier");
         }
         return id;
+    }
+
+    private static Long requirePartyId(String id) {
+        // Header exposes decimal strings; retain the event's Long IDs and the existing missing-ID safeguard.
+        return requirePartyId(id == null ? null : Long.valueOf(id));
+    }
+
+    private static boolean personalDetailsPresent(RespondentAccountHeaderIndividual value) {
+        return value != null
+            && any(value.getTitle(), value.getForenames(), value.getSurname());
     }
 
     private static boolean personalDetailsPresent(RespondentAccountSummaryIndividual value) {
