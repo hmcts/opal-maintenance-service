@@ -55,6 +55,13 @@ class ApplicantAccountGetIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         when(launchDarkly.boolVariation(eq(FLAG), any(LDContext.class), anyBoolean())).thenReturn(true);
+        // Jenkins tests the PR head; merge builds also apply the target's telephone replacement migration.
+        boolean replacementTelephoneColumns = Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'parties' AND column_name = 'main_telephone_number'
+            )
+            """, Boolean.class));
         jdbc.update("""
             INSERT INTO parties (
                 party_id,
@@ -65,8 +72,8 @@ class ApplicantAccountGetIntegrationTest extends BaseIntegrationTest {
                 address_line_1,
                 country_id,
                 restrict_personal_information,
-                main_telephone_number,
-                other_telephone_number
+                %s,
+                %s
             ) VALUES (
                 9000000004,
                 false,
@@ -79,7 +86,9 @@ class ApplicantAccountGetIntegrationTest extends BaseIntegrationTest {
                 'SYNTHETIC_MAIN',
                 'SYNTHETIC_OTHER'
             )
-            """);
+            """.formatted(
+                replacementTelephoneColumns ? "main_telephone_number" : "telephone_home",
+                replacementTelephoneColumns ? "other_telephone_number" : "telephone_mobile"));
         jdbc.update("""
             INSERT INTO creditor_accounts (
                 creditor_account_id,
