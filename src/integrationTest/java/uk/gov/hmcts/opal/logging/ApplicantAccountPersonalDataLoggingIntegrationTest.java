@@ -162,7 +162,7 @@ class ApplicantAccountPersonalDataLoggingIntegrationTest extends BaseIntegration
     @JiraEpic("PO-6507")
     void invalidRepresentationOrContactIdentifierFailsBeforeSubmission() throws Exception {
         var stored = data(false, true);
-        ((tools.jackson.databind.node.ObjectNode) stored.party()).remove("forenames");
+        ((tools.jackson.databind.node.ObjectNode) stored.party()).remove("surname");
         when(repository.findByAccountId(9000000003L)).thenReturn(List.of(stored));
         request().andExpect(status().isInternalServerError());
         stored = data(false, true);

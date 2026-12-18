@@ -188,7 +188,6 @@ components:
           items:
             "$ref": "#/components/schemas/Alias"
       required:
-      - forenames
       - surname
       x-omit-null-fields: true
     Alias:

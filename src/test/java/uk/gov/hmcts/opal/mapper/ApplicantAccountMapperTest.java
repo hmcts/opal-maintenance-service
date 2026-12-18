@@ -47,6 +47,19 @@ class ApplicantAccountMapperTest {
     }
 
     @Test
+    void mapsSurnameOnlyApplicantWithNullForenamesOmittedFromValidResponse() throws IOException {
+        ObjectNode party = party();
+        party.putNull("forenames");
+        JsonNode result = JSON.valueToTree(mapper.toResponse(data(account(), party), false));
+        JsonNode individual = result.at("/applicant_account_party/party_details/individual_details");
+        assertThat(individual.path("surname").asString()).isEqualTo("Applicant");
+        assertThat(individual.has("forenames")).isFalse();
+        new OpenApiSchemaValidator(new PathMatchingResourcePatternResolver()
+            .getResources("classpath*:openapi-bundled.yaml"))
+            .validate("ApplicantAccountGetResponse", JSON.writeValueAsBytes(result));
+    }
+
+    @Test
     void organisationOmitsIndividualOnlyDetailsEvenIfStored() {
         ObjectNode party = party();
         party.put("organisation", true).put("organisation_name", "Synthetic Organisation")

@@ -58,7 +58,9 @@ preserved until conversion to the String response identifiers.
 negative stored version is treated as inconsistent data; no version is
 invented. The read never increments a version or mutates account data.
 
-Individual Applicants may have aliases, restrictions and third-party details.
+Individual Applicants require a surname; forenames are optional and omitted
+from the response when stored as NULL. They may have aliases, restrictions
+and third-party details.
 Organisation Applicants have their organisation name and foreign authority
 reference; individual-only content is withheld. Bank selection derives from
 stored known bank fields: Non-UK details take precedence, then UK details,
@@ -66,12 +68,11 @@ then `None or not applicable`. Exactly the applicable details object is
 returned. Incomplete entitled representations fail safely rather than
 returning a body that violates the response schema.
 
-The current publication schema stores main/other telephone numbers in
-`telephone_home`/`telephone_mobile`. The mapper also reads the corresponding
-logical `main_telephone_number`/`other_telephone_number` columns when present
-in the row projection, allowing the separately owned contact-column change
-without a database migration here. It never exposes `telephone_business` as
-an invented replacement. Country values are the stored reference identifiers
+The current target schema stores telephone numbers in `main_telephone_number`
+and `other_telephone_number` following V1_79. The mapper reads these columns
+and retains its legacy `telephone_home`/`telephone_mobile` fallback for older
+row projections. It never exposes `telephone_business` as an invented replacement.
+Country values are the stored reference identifiers
 rendered as Strings; third-party country uses its stored value.
 
 New live response schemas opt into the generator's `x-omit-null-fields`

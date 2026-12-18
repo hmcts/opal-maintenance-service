@@ -65,8 +65,8 @@ class ApplicantAccountGetIntegrationTest extends BaseIntegrationTest {
                 address_line_1,
                 country_id,
                 restrict_personal_information,
-                telephone_home,
-                telephone_mobile
+                main_telephone_number,
+                other_telephone_number
             ) VALUES (
                 9000000004,
                 false,
@@ -156,9 +156,27 @@ class ApplicantAccountGetIntegrationTest extends BaseIntegrationTest {
             .andExpect(jsonPath("$.applicant_account_party.party_details.party_id").value("9000000004"))
             .andExpect(jsonPath("$.applicant_account_party.contact_details.main_telephone_number")
                 .value("SYNTHETIC_MAIN"))
+            .andExpect(jsonPath("$.applicant_account_party.contact_details.other_telephone_number")
+                .value("SYNTHETIC_OTHER"))
             .andExpect(jsonPath("$.applicant_account_party.party_details.individual_details.aliases[0].alias_id")
                 .value("9000000005"))
             .andExpect(jsonPath("$.applicant_account_party.bank_account_type").doesNotHaveJsonPath())
+            .andExpect(result -> schema.validate("ApplicantAccountGetResponse",
+                result.getResponse().getContentAsByteArray()));
+    }
+
+    @Test
+    @JiraStory("PO-11775")
+    @JiraEpic("PO-6507")
+    void returnsSurnameOnlyApplicantWithNullForenamesOmitted() throws Exception {
+        jdbc.update("UPDATE parties SET forenames = NULL WHERE party_id = 9000000004");
+        mvc.perform(get(PATH).with(authentication(DraftCasefileHttpFixture.token((short) 1,
+            MaintenancePermission.SEARCH_AND_VIEW_ACCOUNTS))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.applicant_account_party.party_details.individual_details.surname")
+                .value("Applicant"))
+            .andExpect(jsonPath("$.applicant_account_party.party_details.individual_details.forenames")
+                .doesNotHaveJsonPath())
             .andExpect(result -> schema.validate("ApplicantAccountGetResponse",
                 result.getResponse().getContentAsByteArray()));
     }
