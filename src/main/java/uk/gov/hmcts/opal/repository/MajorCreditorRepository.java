@@ -28,4 +28,25 @@ public interface MajorCreditorRepository extends JpaRepository<MajorCreditorEnti
         @Param("centralAuthority") @Nullable Boolean centralAuthority,
         @Param("active") @Nullable Boolean active
     );
+
+    @Query(value = """
+        SELECT account.major_creditor_id AS "majorCreditorId",
+               account.creditor_account_id AS "creditorAccountId"
+        FROM public.creditor_accounts account
+        JOIN public.major_creditors reference ON reference.major_creditor_id = account.major_creditor_id
+            AND reference.business_unit_id = account.business_unit_id
+        WHERE account.business_unit_id = :businessUnitId
+          AND account.creditor_account_type = 'MJ'
+          AND account.major_creditor_id IN (:referenceIds)
+        """, nativeQuery = true)
+    List<AccountLink> findLinkedAccounts(
+        @Param("businessUnitId") Short businessUnitId,
+        @Param("referenceIds") List<Long> referenceIds
+    );
+
+    interface AccountLink {
+        Long getMajorCreditorId();
+
+        Long getCreditorAccountId();
+    }
 }

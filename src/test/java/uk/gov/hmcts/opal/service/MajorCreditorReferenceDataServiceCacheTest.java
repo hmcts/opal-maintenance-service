@@ -20,12 +20,12 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import uk.gov.hmcts.opal.mapper.MajorCreditorMapper;
 import uk.gov.hmcts.opal.repository.MajorCreditorRepository;
 
-@SpringJUnitConfig(MajorCreditorServiceCacheTest.Config.class)
-@DisplayName("MajorCreditorService cache")
-class MajorCreditorServiceCacheTest {
+@SpringJUnitConfig(MajorCreditorReferenceDataServiceCacheTest.Config.class)
+@DisplayName("MajorCreditorReferenceDataService cache")
+class MajorCreditorReferenceDataServiceCacheTest {
 
     @Autowired
-    private MajorCreditorService service;
+    private MajorCreditorReferenceDataService service;
 
     @Autowired
     private MajorCreditorRepository repository;
@@ -91,11 +91,11 @@ class MajorCreditorServiceCacheTest {
         }
 
         @Bean
-        MajorCreditorService majorCreditorService(
+        MajorCreditorReferenceDataService majorCreditorService(
             MajorCreditorRepository repository,
             MajorCreditorMapper mapper
         ) {
-            return new MajorCreditorService(repository, mapper);
+            return new MajorCreditorReferenceDataService(repository, mapper);
         }
     }
 }
