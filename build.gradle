@@ -155,7 +155,8 @@ openApiGenerate {
     "integer+int16": "short",
     "integer+bigint": "BigInteger"
   ]
-  schemaMappings = [Casefile: 'tools.jackson.databind.JsonNode']
+  schemaMappings = [Casefile: 'tools.jackson.databind.JsonNode',
+                    ApplicantAccountUpdateDetails: 'tools.jackson.databind.JsonNode']
   // Point to your customized mustache templates
   templateDir = "$rootDir/openapi/templates".toString()
   generateApiTests = false

@@ -13,6 +13,9 @@ import uk.gov.hmcts.opal.generated.model.ApplicantAccountAtAGlanceGetResponse;
 import uk.gov.hmcts.opal.exception.InvalidApplicantAccountIdException;
 import uk.gov.hmcts.opal.service.ApplicantAccountSummaryService;
 import uk.gov.hmcts.opal.service.ApplicantAccountService;
+import uk.gov.hmcts.opal.service.ApplicantAccountAmendmentService;
+import uk.gov.hmcts.opal.generated.model.ApplicantAccountUpdateRequest;
+import uk.gov.hmcts.opal.validator.OpenApiRequest;
 import uk.gov.hmcts.opal.service.ApplicantAccountHeaderService;
 
 @RestController
@@ -20,8 +23,33 @@ import uk.gov.hmcts.opal.service.ApplicantAccountHeaderService;
 public class ApplicantAccountApiController implements ApplicantAccountApi {
 
     private final ApplicantAccountService service;
+    private final ApplicantAccountAmendmentService amendmentService;
     private final ApplicantAccountSummaryService summaryService;
     private final ApplicantAccountHeaderService headerService;
+
+    @Override
+    @FeatureToggle(feature = "release-1c-rm-account-details",
+        defaultValueProperty = "launchdarkly.default-flag-values.release-1c-rm-account-details")
+    @OpenApiRequest("ApplicantAccountUpdateRequest")
+    public ResponseEntity<ApplicantAccountGetResponse> updateApplicantAccount(
+        String applicantAccountId, String ifMatch, ApplicantAccountUpdateRequest request
+    ) {
+        final long id;
+        try {
+            id = Long.parseLong(applicantAccountId);
+        } catch (NumberFormatException exception) {
+            throw new InvalidApplicantAccountIdException();
+        }
+        if (id <= 0) {
+            throw new InvalidApplicantAccountIdException();
+        }
+        try {
+            var result = amendmentService.update(id, ifMatch, request.getApplicantDetails());
+            return ResponseEntity.ok().eTag(Long.toString(result.version())).body(result.response());
+        } catch (CannotCreateTransactionException exception) {
+            throw new DataAccessResourceFailureException("Opal database is currently unavailable");
+        }
+    }
 
     @Override
     @FeatureToggle(feature = "release-1c-rm-account-details",

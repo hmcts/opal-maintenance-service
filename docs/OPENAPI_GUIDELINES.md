@@ -21,8 +21,12 @@ external or unresolved references fail initialization.
 Treat these build locations as generated output. Do not edit or commit them.
 Do not maintain a second request schema under source resources.
 
-The generated request envelope remains typed, with only the `Casefile` aggregate
-mapped to Jackson 3 `JsonNode`. Lifecycle date-time fields use `OffsetDateTime`;
+The generated request envelope remains typed, with the `Casefile` aggregate and the
+complete Applicant amendment form
+(`ApplicantAccountUpdateDetails`) mapped to Jackson 3 `JsonNode`. The Applicant
+form uses the same original-byte schema validation boundary to retain explicit
+null removal semantics without relying on Jackson 2 JsonNullable binding.
+Lifecycle date-time fields use `OffsetDateTime`;
 date-only fields remain `LocalDate`. The detailed Casefile OpenAPI schema remains
 the structural validation contract. Annotate concrete controller methods with
 `@OpenApiRequest("DraftCasefileAddRequest")` to validate original request bytes
