@@ -254,6 +254,44 @@ Preserve column/value order, literals, casts, mappings and `RETURNING` behaviour
 This convention applies to new or otherwise authorised SQL changes; formatting
 alone never justifies rewriting committed migration history.
 
+### View queries
+
+Use the same layout in the proposed SQL and the migration for new or safely
+editable views. Leave existing migration history unchanged.
+
+- Put the first expression one space after `SELECT`. Line up the remaining
+  expressions beneath it, one per line. Use spaces to align `AS` and the
+  output aliases across the select list.
+- Start `FROM`, `JOIN` and `LEFT JOIN` at the left margin. Align the tables
+  after `FROM` and `JOIN` with the first selected expression. Put the table
+  name one space after `LEFT JOIN` on the same line.
+- Right-align `ON` and `AND` with the end of their own `JOIN` keyword. Start
+  each condition directly below the joined table name.
+- Align table aliases across the query and equality signs within each join.
+
+This example selects a few Respondent account fields and keeps the account
+visible when it has no Central Authority.
+
+```sql
+SELECT ra.respondent_account_id,
+       ra.casefile_type,
+       p.surname              AS party_surname,
+       p.forenames            AS party_forenames,
+       mc.major_creditor_id   AS central_authority_id
+FROM   public.respondent_accounts             ra
+JOIN   public.respondent_account_parties      respondent
+  ON   respondent.respondent_account_id = ra.respondent_account_id
+ AND   respondent.association_type      = 'Respondent'
+JOIN   public.parties                         p
+  ON   p.party_id = respondent.associated_account_id
+LEFT JOIN public.respondent_account_parties   authority
+       ON authority.respondent_account_id = ra.respondent_account_id
+      AND authority.association_type      = 'Central Authority'
+LEFT JOIN public.major_creditors              mc
+       ON mc.major_creditor_id = authority.associated_account_id
+      AND mc.central_authority;
+```
+
 ### Functions and stored procedures
 
 Use the following conventions in new or safely editable routine SQL. Apply
