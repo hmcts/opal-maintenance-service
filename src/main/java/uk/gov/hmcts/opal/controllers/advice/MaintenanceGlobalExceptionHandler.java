@@ -25,12 +25,19 @@ import uk.gov.hmcts.common.exceptions.standard.UnauthorizedException;
 import uk.gov.hmcts.opal.common.controllers.advice.OpalProblemDetailFactory;
 import uk.gov.hmcts.opal.exception.ResourceConflictException;
 import uk.gov.hmcts.opal.exception.ApplicantAccountNotFoundException;
+import uk.gov.hmcts.opal.exception.InvalidApplicantAccountIdException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(basePackages = "uk.gov.hmcts.opal.controllers")
 public class MaintenanceGlobalExceptionHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(MaintenanceGlobalExceptionHandler.class);
+
+    @ExceptionHandler(InvalidApplicantAccountIdException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidApplicantAccountId(InvalidApplicantAccountIdException exception) {
+        return problemResponse(HttpStatus.BAD_REQUEST, "Bad Request",
+            "A request parameter value violates its constraints", "constraint-violation", null);
+    }
 
     @ExceptionHandler(ApplicantAccountNotFoundException.class)
     public ResponseEntity<ProblemDetail> handleApplicantAccountNotFound(ApplicantAccountNotFoundException exception) {

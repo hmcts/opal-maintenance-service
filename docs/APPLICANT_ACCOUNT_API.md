@@ -144,3 +144,9 @@ Use the repository's Gradle wrapper, test suites and OpenAPI verification
 commands in `TESTING.md` and `OPENAPI_GUIDELINES.md`. Execution results and
 remaining unmet criteria belong in the delivery evidence; documentation of a
 command is not evidence that it passed.
+
+## Applicant At a Glance
+
+The separate PO-11777 summary operation and its after-commit logging lifecycle
+are documented in [Applicant Account At a Glance](APPLICANT_ACCOUNT_AT_A_GLANCE_API.md).
+The full GET behavior described above remains unchanged.
