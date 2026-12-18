@@ -2,6 +2,17 @@ package uk.gov.hmcts.opal.logging;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyAlias;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyContact;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyDetails;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyEmployment;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyIndividual;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyResponse;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyThirdParty;
 import org.slf4j.MDC;
 import uk.gov.hmcts.opal.authorisation.MaintenanceUser;
 import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent;
@@ -12,6 +23,7 @@ import uk.gov.hmcts.opal.generated.model.RespondentAccountHeaderResponse;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -56,7 +68,7 @@ class ConsultationLoggerTest {
         logger.logConsultation(response, USER, NOW);
 
         assertThat(events).singleElement().isInstanceOfSatisfying(RespondentAccountPersonalDataEvent.class, event -> {
-            assertThat(event.partyIdsByCategory()).containsOnlyKeys(RESPONDENT)
+            assertThat(event.participantIdsByCategory()).containsOnlyKeys(RESPONDENT)
                 .containsEntry(RESPONDENT, List.of(900011L));
             assertThat(event.userId()).isEqualTo(123L);
             assertThat(event.ipAddress()).isEqualTo("192.0.2.1");
@@ -73,5 +85,81 @@ class ConsultationLoggerTest {
         assertThatThrownBy(() -> logger.logConsultation(response, USER, NOW))
             .isInstanceOf(IllegalStateException.class);
         assertThat(events).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false,1", "true,false,2", "false,true,2", "true,true,3"})
+    void partyUsesActualReturnedParticipantGroups(boolean employer, boolean thirdParty, int count) {
+        var party = new RespondentAccountPartyDetails().partyId("920011").individualDetails(
+            new RespondentAccountPartyIndividual().forenames("Synthetic").surname("Respondent"));
+        if (employer) {
+            party.employmentDetails(new RespondentAccountPartyEmployment().employerName("Synthetic Employer"));
+        }
+        if (thirdParty) {
+            party.thirdPartyDetails(new RespondentAccountPartyThirdParty().name("Synthetic Contact"));
+        }
+        var result = logParty(new RespondentAccountPartyResponse().respondentAccountParty(party));
+        assertThat(result).hasSize(count).containsEntry(ParticipantCategory.RESPONDENT, List.of(920011L))
+            .doesNotContainKey(ParticipantCategory.APPLICANT);
+        if (employer) {
+            assertThat(result).containsEntry(ParticipantCategory.EMPLOYER, List.of(920301L));
+        }
+        if (thirdParty) {
+            assertThat(result).containsEntry(ParticipantCategory.THIRD_PARTY, List.of(920401L));
+        }
+    }
+
+    @Test
+    void aliasesAddNoParticipant() {
+        var alias = new RespondentAccountPartyAlias().aliasId("920201").sequenceNumber(1)
+            .forenames("Synthetic").surname("Alias");
+        var individual = new RespondentAccountPartyIndividual().aliases(List.of(alias, alias));
+        var response = new RespondentAccountPartyResponse().respondentAccountParty(
+            new RespondentAccountPartyDetails().partyId("920011").individualDetails(individual));
+        assertThat(logParty(response))
+            .containsOnlyKeys(ParticipantCategory.RESPONDENT)
+            .containsEntry(ParticipantCategory.RESPONDENT, List.of(920011L));
+    }
+
+    @Test
+    void contactOnlySelectsTheRespondentAndEmptyPartyDataProducesNoParticipants() {
+        assertThat(logParty(new RespondentAccountPartyResponse())).isEmpty();
+        var party = new RespondentAccountPartyDetails().partyId("920011");
+        assertThat(logParty(new RespondentAccountPartyResponse().respondentAccountParty(party)))
+            .isEmpty();
+        party.contactDetails(new RespondentAccountPartyContact().otherTelephoneNumber("01632 960001"));
+        assertThat(logParty(new RespondentAccountPartyResponse().respondentAccountParty(party)))
+            .containsOnlyKeys(ParticipantCategory.RESPONDENT);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"respondent", "third-party", "employer"})
+    void missingReturnedGroupIdentifierFailsSafely(String category) {
+        var party = new RespondentAccountPartyDetails();
+        switch (category) {
+            case "respondent" -> party.individualDetails(new RespondentAccountPartyIndividual().forenames("Synthetic"));
+            case "third-party" -> party.thirdPartyDetails(new RespondentAccountPartyThirdParty().name("Synthetic"));
+            case "employer" ->
+                party.employmentDetails(new RespondentAccountPartyEmployment().employerName("Synthetic"));
+            default -> throw new IllegalArgumentException("Unexpected category");
+        }
+        assertThatThrownBy(() -> logger.logConsultation(null, null,
+            new RespondentAccountPartyResponse().respondentAccountParty(party), USER, NOW))
+            .isInstanceOf(IllegalStateException.class).hasNoCause();
+        assertThat(events).isEmpty();
+    }
+
+    private Map<ParticipantCategory, List<Long>> logParty(RespondentAccountPartyResponse response) {
+        logger.logConsultation(920301L, 920401L, response, USER, NOW);
+        if (events.isEmpty()) {
+            return Map.of();
+        }
+        assertThat(events).hasSize(1);
+        var event = (RespondentAccountPersonalDataEvent) events.getFirst();
+        assertThat(event.userId()).isEqualTo(USER.userId());
+        assertThat(event.ipAddress()).isEqualTo(USER.ipAddress());
+        assertThat(event.occurredAt()).isEqualTo(NOW);
+        assertThat(event.operationId()).isNotBlank();
+        return event.participantIdsByCategory();
     }
 }

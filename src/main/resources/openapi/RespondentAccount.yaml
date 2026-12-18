@@ -2,9 +2,79 @@ openapi: 3.1.1
 info:
   title: Opal Maintenance Service
   version: 1.0.0
-  description: Respondent Account Header and At a Glance reads
+  description: Respondent Account Header, At a Glance and Party reads
 
 paths:
+  /respondent-accounts/{respondentAccountId}/respondent-account-party:
+    get:
+      tags: [Respondent Account]
+      operationId: getRespondentAccountParty
+      summary: Gets the Respondent account Party
+      description: >-
+        Returns the complete individual Respondent resource for the requested
+        account, resolving its single Respondent association. Requires Search and View Accounts in
+        the owning Business Unit and release-1c-rm-account-details. IDs and the
+        governing DB version are decimal strings; ETag quotes the same version.
+        Age is completed years on the server UTC date. Conditional reads retain
+        the existing version-only validator convention.
+      security:
+        - RespondentAccountBearerAuth: []
+      parameters:
+        - name: respondentAccountId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Respondent account Party
+          headers:
+            ETag:
+              description: Opaque governing Respondent account version
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PartyResponse'}
+        '400':
+          description: Invalid account identifier
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '403':
+          description: Required owning-Business-Unit permission is absent
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '404':
+          description: Account or Respondent association not found, or Feature Disabled
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '406':
+          description: Unsupported response media type
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '408':
+          description: Database read timeout
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '500':
+          description: Response preparation failed, stored Party data is incomplete or Respondent association is ambiguous
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '503':
+          description: Database unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+
   /respondent-accounts/{respondentAccountId}/header-summary:
     get:
       tags: [Respondent Account]
@@ -417,3 +487,230 @@ components:
           else:
             not:
               required: [central_authority_name]
+
+    PartyResponse:
+      type: object
+      additionalProperties: false
+      required: [respondent_account_id, version_number, respondent_account_party]
+      properties:
+        respondent_account_id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        version_number:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)$'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        respondent_account_party:
+          $ref: '#/components/schemas/PartyDetails'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+
+    PartyDetails:
+      type: object
+      additionalProperties: false
+      required: [respondent_account_party_id, party_id, individual_details, address_details]
+      properties:
+        respondent_account_party_id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        party_id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        individual_details:
+          $ref: '#/components/schemas/PartyIndividual'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        address_details:
+          $ref: '#/components/schemas/PartyAddress'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        contact_details:
+          $ref: '#/components/schemas/PartyContact'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        employment_details:
+          $ref: '#/components/schemas/PartyEmployment'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        third_party_details:
+          $ref: '#/components/schemas/PartyThirdParty'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+
+    PartyIndividual:
+      type: object
+      additionalProperties: false
+      required: [forenames, surname, restrict_personal_information, aliases]
+      allOf:
+        - if:
+            required: [date_of_birth]
+          then:
+            required: [age]
+          else:
+            not:
+              required: [age]
+        - if:
+            required: [restrict_personal_information]
+            properties:
+              restrict_personal_information: {const: true}
+          then:
+            required: [restriction_reason]
+          else:
+            not:
+              required: [restriction_reason]
+      properties:
+        title:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        forenames:
+          type: string
+          pattern: '\S'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        surname:
+          type: string
+          pattern: '\S'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        date_of_birth:
+          type: string
+          format: date
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        age:
+          type: string
+          pattern: '^[0-9]+$'
+          readOnly: true
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        national_insurance_number:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        other_personal_information:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        restrict_personal_information:
+          type: boolean
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        restriction_reason:
+          type: string
+          pattern: '\S'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        aliases:
+          type: array
+          maxItems: 5
+          items: {$ref: '#/components/schemas/PartyAlias'}
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+
+    PartyAlias:
+      type: object
+      additionalProperties: false
+      required: [alias_id, sequence_number, forenames, surname]
+      properties:
+        alias_id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        sequence_number:
+          type: integer
+          minimum: 1
+          maximum: 5
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        forenames:
+          type: string
+          pattern: '\S'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        surname:
+          type: string
+          pattern: '\S'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+
+    PartyAddress:
+      type: object
+      additionalProperties: false
+      required: [address_line_1, country_id, country_name]
+      properties:
+        address_line_1:
+          type: string
+          pattern: '\S'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        address_line_2:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        address_line_3:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        address_line_4:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        address_line_5:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        postcode:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        country_id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        country_name:
+          type: string
+          pattern: '\S'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+
+    PartyContact:
+      type: object
+      additionalProperties: false
+      required: []
+      minProperties: 1
+      properties:
+        primary_email_address:
+          type: string
+          format: email
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        secondary_email_address:
+          type: string
+          format: email
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        main_telephone_number:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        other_telephone_number:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+
+    PartyEmployment:
+      type: object
+      additionalProperties: false
+      required: [employer_name, employer_address]
+      properties:
+        employer_name:
+          type: string
+          pattern: '\S'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        employer_address:
+          $ref: '#/components/schemas/PartyAddress'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        employee_reference:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        employer_email_address:
+          type: string
+          format: email
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        employer_telephone_number:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+
+    PartyThirdParty:
+      type: object
+      additionalProperties: false
+      required: [name, relationship, address]
+      properties:
+        name:
+          type: string
+          pattern: '\S'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        relationship:
+          type: string
+          pattern: '\S'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        address:
+          $ref: '#/components/schemas/PartyAddress'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        reference:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'

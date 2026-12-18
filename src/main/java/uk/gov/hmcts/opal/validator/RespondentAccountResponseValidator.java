@@ -7,6 +7,7 @@ import tools.jackson.databind.ObjectMapper;
 import uk.gov.hmcts.opal.common.exception.OpalApiException;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountAtAGlanceResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountHeaderResponse;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyResponse;
 
 @Component
 @RequiredArgsConstructor
@@ -21,6 +22,10 @@ public class RespondentAccountResponseValidator {
 
     public void validate(RespondentAccountHeaderResponse response) {
         validate("RespondentAccountHeaderResponse", response, "Invalid Respondent account header");
+    }
+
+    public void validate(RespondentAccountPartyResponse response) {
+        validate("RespondentAccountPartyResponse", response, "Invalid Respondent account party");
     }
 
     private void validate(String schema, Object response, String safeMessage) {

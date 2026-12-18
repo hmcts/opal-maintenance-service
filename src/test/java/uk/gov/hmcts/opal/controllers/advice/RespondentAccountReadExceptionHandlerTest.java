@@ -37,7 +37,11 @@ class RespondentAccountReadExceptionHandlerTest {
         "GET,/respondent-accounts/123/header-summary,''",
         "HEAD,/respondent-accounts/123/header-summary,''",
         "GET,/maintenance/respondent-accounts/123/header-summary,/maintenance",
-        "HEAD,/maintenance/respondent-accounts/123/header-summary,/maintenance"
+        "HEAD,/maintenance/respondent-accounts/123/header-summary,/maintenance",
+        "GET,/respondent-accounts/123/respondent-account-party,''",
+        "HEAD,/respondent-accounts/123/respondent-account-party,''",
+        "GET,/maintenance/respondent-accounts/123/respondent-account-party,/maintenance",
+        "HEAD,/maintenance/respondent-accounts/123/respondent-account-party,/maintenance"
     })
     void supportedReadsReturnSafeNotAcceptableProblem(String method, String path, String contextPath) {
         var request = new MockHttpServletRequest(method, path);
@@ -59,7 +63,11 @@ class RespondentAccountReadExceptionHandlerTest {
 
     @ParameterizedTest
     @CsvSource({
+        "GET,/respondent-accounts/123/respondent-account-party/extra",
+        "GET,/respondent-accounts/123/respondent-account-party/",
         "GET,/respondent-accounts/123/respondent-account-parties/456",
+        "GET,/respondent-accounts/respondent-account-party",
+        "GET,/other/123/respondent-account-party",
         "GET,/respondent-accounts/123/party",
         "GET,/respondent-accounts/123/header-summary/extra",
         "GET,/respondent-accounts/123/header-summary/",
@@ -80,7 +88,12 @@ class RespondentAccountReadExceptionHandlerTest {
         "PUT,/respondent-accounts/123/header-summary",
         "PATCH,/respondent-accounts/123/header-summary",
         "DELETE,/respondent-accounts/123/header-summary",
-        "OPTIONS,/respondent-accounts/123/header-summary"
+        "OPTIONS,/respondent-accounts/123/header-summary",
+        "POST,/respondent-accounts/123/respondent-account-party",
+        "PUT,/respondent-accounts/123/respondent-account-party",
+        "PATCH,/respondent-accounts/123/respondent-account-party",
+        "DELETE,/respondent-accounts/123/respondent-account-party",
+        "OPTIONS,/respondent-accounts/123/respondent-account-party"
     })
     void otherRoutesAndMethodsRetainTheSharedResponse(String method, String path) {
         var request = new MockHttpServletRequest(method, path);
