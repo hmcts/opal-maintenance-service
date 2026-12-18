@@ -2,9 +2,11 @@ package uk.gov.hmcts.opal.logging;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import uk.gov.hmcts.opal.common.exception.DownstreamServiceUnavailableException;
 import uk.gov.hmcts.opal.event.DraftCasefileListPersonalDataEvent;
 import uk.gov.hmcts.opal.event.DraftCasefilePersonalDataEvent.Operation;
 import uk.gov.hmcts.opal.event.DraftCasefilePersonalDataEvent.ParticipantCategory;
@@ -26,7 +28,8 @@ public class DraftCasefilePersonalDataLoggingListener {
 
     private final LoggingService loggingService;
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = false)
+    @Order(0)
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = false)
     public void onPersonalDataAccess(DraftCasefilePersonalDataEvent event) {
         for (ParticipantCategory category : ParticipantCategory.values()) {
             if (event.participantCategories().contains(category)) {
@@ -35,7 +38,7 @@ public class DraftCasefilePersonalDataLoggingListener {
         }
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = false)
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = false)
     public void onPersonalDataListAccess(DraftCasefileListPersonalDataEvent event) {
         for (ParticipantCategory category : ParticipantCategory.values()) {
             List<Long> draftIds = event.draftIdsByCategory().getOrDefault(category, List.of());
@@ -61,18 +64,20 @@ public class DraftCasefilePersonalDataLoggingListener {
             .individuals(draftIds.stream()
                 .map(id -> new ParticipantIdentifier(id.toString(), DraftIdentifierType.RM_DRAFT_CASEFILE)).toList())
             .build();
+        boolean queued;
         try {
-            if (!loggingService.personalDataAccessLogAsync(details)) {
-                logFailure(category);
-            }
+            queued = loggingService.personalDataAccessLogAsync(details);
         } catch (RuntimeException exception) {
-            // Preserve the committed result and omit sensitive publisher diagnostics.
-            logFailure(category);
+            throw loggingFailure(category);
+        }
+        if (!queued) {
+            throw loggingFailure(category);
         }
     }
 
-    private static void logFailure(ParticipantCategory category) {
+    private static DownstreamServiceUnavailableException loggingFailure(ParticipantCategory category) {
         log.error("Draft Casefile personal data logging failed for role {}", category);
+        return new DownstreamServiceUnavailableException("The personal data logging queue is currently unavailable");
     }
 
     private static PersonalDataProcessingCategory processingCategory(Operation operation) {

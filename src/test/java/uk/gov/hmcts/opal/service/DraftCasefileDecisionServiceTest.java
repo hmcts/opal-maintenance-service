@@ -27,6 +27,7 @@ import uk.gov.hmcts.opal.mapper.DraftCasefileMapper;
 import uk.gov.hmcts.opal.mapper.DraftCasefileSummaryMapper;
 import uk.gov.hmcts.opal.repository.DraftCasefileRepository;
 import uk.gov.hmcts.opal.service.messaging.DraftCasefileQueuePublisher;
+import uk.gov.hmcts.opal.service.messaging.DraftCasefileQueueMessageValidator;
 import uk.gov.hmcts.opal.service.messaging.DraftCasefileQueueMessage;
 import uk.gov.hmcts.opal.validator.DraftCasefileQueryValidator;
 import uk.gov.hmcts.opal.validator.DraftCasefileValidator;
@@ -69,7 +70,8 @@ class DraftCasefileDecisionServiceTest {
             new DraftCasefileJsonMapper(tools.jackson.databind.json.JsonMapper.builder().build(),
                 new JacksonCompatibilityConfiguration().objectMapper())),
         mock(DraftCasefileAddResponseMapper.class), responses, mock(DraftCasefileSummaryMapper.class),
-        new DraftCasefileParticipantCategoryResolver(), events, Clock.fixed(NOW, ZoneOffset.UTC), publisher);
+        new DraftCasefileParticipantCategoryResolver(), events, Clock.fixed(NOW, ZoneOffset.UTC), publisher,
+        new DraftCasefileQueueMessageValidator());
 
     private DraftCasefileEntity existing;
 
@@ -125,17 +127,17 @@ class DraftCasefileDecisionServiceTest {
         assertThat(timeline.get(1).get("status").asString()).isEqualTo(timelineStatus);
         assertThat(timeline.get(1).get("username").asString()).isEqualTo(checker.displayName());
         assertThat(timeline.get(1).has("reason_text")).isEqualTo(!approved);
-        if (approved) {
-            var order = inOrder(repository, publisher, events);
-            order.verify(repository).saveAndFlush(any());
-            order.verify(publisher).publish(new DraftCasefileQueueMessage(42L, checker.userId(), checker.ipAddress(),
-                "2026-10-19T10:00:00.123456Z"));
-            order.verify(events).publishEvent(any(DraftCasefilePersonalDataEvent.class));
-        } else {
-            verifyNoInteractions(publisher);
-        }
+        verifyNoInteractions(publisher);
         var event = ArgumentCaptor.forClass(DraftCasefilePersonalDataEvent.class);
-        verify(events).publishEvent(event.capture());
+        var order = inOrder(repository, events);
+        order.verify(repository).saveAndFlush(any());
+        if (approved) {
+            order.verify(events).publishEvent(new DraftCasefileQueueMessage(42L, checker.userId(), checker.ipAddress(),
+                "2026-10-19T10:00:00.123456Z"));
+        } else {
+            verify(events, never()).publishEvent(any(DraftCasefileQueueMessage.class));
+        }
+        order.verify(events).publishEvent(event.capture());
         assertThat(event.getValue().participantCategories()).containsExactlyInAnyOrder(RESPONDENT,
             APPLICANT_BENEFICIARY, MINOR_CREDITOR);
     }

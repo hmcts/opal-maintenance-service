@@ -34,6 +34,7 @@ import uk.gov.hmcts.opal.mapper.DraftCasefileSummaryMapper;
 import uk.gov.hmcts.opal.mapper.DraftCasefileValueMapper;
 import uk.gov.hmcts.opal.repository.DraftCasefileRepository;
 import uk.gov.hmcts.opal.service.messaging.DraftCasefileQueuePublisher;
+import uk.gov.hmcts.opal.service.messaging.DraftCasefileQueueMessageValidator;
 import uk.gov.hmcts.opal.validator.DraftCasefileValidator;
 import uk.gov.hmcts.opal.validator.DraftCasefileQueryValidator;
 
@@ -83,7 +84,8 @@ class DraftCasefileServiceTest {
             new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules()),
             new DraftCasefileValueMapper()), getMapper,
         mock(DraftCasefileSummaryMapper.class),
-        new DraftCasefileParticipantCategoryResolver(), events, clock, mock(DraftCasefileQueuePublisher.class));
+        new DraftCasefileParticipantCategoryResolver(), events, clock, mock(DraftCasefileQueuePublisher.class),
+        new DraftCasefileQueueMessageValidator());
 
     @BeforeEach
     void setUp() {
@@ -110,7 +112,7 @@ class DraftCasefileServiceTest {
     @Test
     void persistenceFailureDoesNotPublish() {
         when(clock.instant()).thenReturn(Instant.EPOCH);
-        when(repository.save(any())).thenThrow(new DataAccessResourceFailureException("Unavailable"));
+        when(repository.saveAndFlush(any())).thenThrow(new DataAccessResourceFailureException("Unavailable"));
         assertThatThrownBy(() -> service.addDraftCasefile(request))
             .isInstanceOf(DataAccessResourceFailureException.class);
         verifyNoInteractions(events);
@@ -121,7 +123,7 @@ class DraftCasefileServiceTest {
         Instant captured = Instant.parse("2026-10-01T12:00:00.123456789Z");
         Instant expected = Instant.parse("2026-10-01T12:00:00.123456Z");
         when(clock.instant()).thenReturn(captured);
-        when(repository.save(any())).thenAnswer(invocation -> {
+        when(repository.saveAndFlush(any())).thenAnswer(invocation -> {
             DraftCasefileEntity entity = invocation.getArgument(0);
             assertThat(entity.getCreatedDate().toInstant(ZoneOffset.UTC)).isEqualTo(expected);
             assertThat(entity.getCasefileStatusDate()).isEqualTo(entity.getCreatedDate());
@@ -165,7 +167,7 @@ class DraftCasefileServiceTest {
         order.verify(events).publishEvent(new DraftCasefilePersonalDataEvent(Operation.VIEW,
             123L, user.userId(), user.ipAddress(), Instant.EPOCH,
             new DraftCasefileParticipantCategoryResolver().resolve(body.getCasefile())));
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
         verifyNoInteractions(validator);
         assertThat(row.getVersionNumber()).isEqualTo(4L);
     }
@@ -178,7 +180,7 @@ class DraftCasefileServiceTest {
             .isInstanceOf(EntityNotFoundException.class).hasMessage("Draft Casefile not found");
 
         verifyNoInteractions(userService, getMapper, validator, events, clock);
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -195,7 +197,7 @@ class DraftCasefileServiceTest {
         verify(userService).requireAuthorisedUser((short) 2,
             CREATE_MANAGE_DRAFT_CASEFILES, CHECK_VALIDATE_DRAFT_CASEFILES);
         verifyNoInteractions(getMapper, validator, events, clock);
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -211,7 +213,7 @@ class DraftCasefileServiceTest {
             .isInstanceOf(IllegalStateException.class);
 
         verifyNoInteractions(validator, events, clock);
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -222,7 +224,7 @@ class DraftCasefileServiceTest {
             .isInstanceOf(DataAccessResourceFailureException.class);
 
         verifyNoInteractions(userService, getMapper, validator, events, clock);
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -237,7 +239,7 @@ class DraftCasefileServiceTest {
             .isInstanceOf(IllegalStateException.class).hasMessage("Stored Draft Casefile version is unavailable");
 
         verifyNoInteractions(validator, events, clock);
-        verify(repository, never()).save(any());
+        verify(repository, never()).saveAndFlush(any());
     }
 
     @Test

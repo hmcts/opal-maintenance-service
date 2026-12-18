@@ -62,7 +62,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.context.jdbc.Sql.ExecutionPhase.AFTER_TEST_METHOD;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @AutoConfigureMockMvc
@@ -205,21 +204,20 @@ class DraftCasefileReplaceTransactionIntegrationTest extends BaseIntegrationTest
     @ValueSource(booleans = {false, true})
     @JiraStory("PO-10630")
     @JiraEpic("PO-10817")
-    void loggingFailurePreservesHttpSuccessAndSeesCommittedReplacement(boolean throwsException, CapturedOutput output)
+    void loggingFailureReturns503AndRollsBackReplacement(boolean throwsException, CapturedOutput output)
         throws Exception {
         final long id = rejectedDraft();
         final int outputStart = output.getAll().length();
-        AtomicInteger committedReads = new AtomicInteger();
+        final var before = row(id);
         when(logging.personalDataAccessLogAsync(any())).thenAnswer(invocation -> {
             PersonalDataProcessingLogDetails payload = invocation.getArgument(0);
             TransactionTemplate read = new TransactionTemplate(transactionManager);
             read.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             read.executeWithoutResult(transaction -> {
                 var saved = repository.findById(id).orElseThrow();
-                assertThat(saved.getCasefileStatus()).isEqualTo(DraftCasefileStatus.RESUBMITTED);
-                assertThat(saved.getVersionNumber()).isEqualTo(5L);
+                assertThat(saved.getCasefileStatus()).isEqualTo(DraftCasefileStatus.REJECTED);
+                assertThat(saved.getVersionNumber()).isEqualTo(4L);
                 assertThat(payload.getIndividuals().getFirst().getIdentifier()).isEqualTo(Long.toString(id));
-                committedReads.incrementAndGet();
             });
             assertThat(JSON.writeValueAsString(payload))
                 .doesNotContain(PRIVATE, "Synthetic address", "Synthetic", "SYNTH_BANK", "12345678", "654321");
@@ -241,10 +239,11 @@ class DraftCasefileReplaceTransactionIntegrationTest extends BaseIntegrationTest
             {"bank_account_type":"UK Bank","uk_bank_details":{"account_name":"SYNTH_BANK",
              "sort_code":"654321","account_number":"12345678","payment_reference":"SYNTH_BANK"}}
             """));
-        mockMvc.perform(request(id, body).with(authentication(DraftCasefileHttpFixture.token((short) 1))))
-            .andExpect(status().isOk()).andExpect(header().string("ETag", "\"5\""));
-        assertThat(committedReads).hasValue(3);
-        assertThat(row(id).get("version_number")).isEqualTo(5L);
+        String response = DraftCasefileHttpFixture.pdplUnavailable(
+            mockMvc.perform(request(id, body).with(authentication(DraftCasefileHttpFixture.token((short) 1)))));
+        assertThat(row(id)).isEqualTo(before);
+        verify(logging).personalDataAccessLogAsync(any());
+        assertThat(response).doesNotContain(PRIVATE, "Synthetic address", "SYNTH_BANK");
         assertThat(output.getAll().substring(outputStart))
             .doesNotContain(PRIVATE, "Synthetic address", "SYNTH_BANK", "12345678", "654321");
     }

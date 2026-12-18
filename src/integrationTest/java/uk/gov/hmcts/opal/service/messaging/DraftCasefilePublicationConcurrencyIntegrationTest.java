@@ -114,6 +114,7 @@ class DraftCasefilePublicationConcurrencyIntegrationTest extends BaseIntegration
     @JiraStory("PO-10629")
     @JiraEpic("PO-10817")
     void terminalFailureCannotOverwriteWinningPublication() {
+        when(logging.personalDataAccessLogAsync(any())).thenReturn(true);
         var attempt = new Attempt(1062901L, 1L, "P55_APPROVE", LocalDateTime.of(2024, 1, 2, 0, 0));
         processing.processPendingDraft(message);
         assertThat(failures.markFailed(attempt, "Publication failed; contact support")).isFalse();

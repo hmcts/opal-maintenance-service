@@ -24,6 +24,7 @@ import uk.gov.hmcts.opal.mapper.DraftCasefileMapper;
 import uk.gov.hmcts.opal.mapper.DraftCasefileSummaryMapper;
 import uk.gov.hmcts.opal.repository.DraftCasefileRepository;
 import uk.gov.hmcts.opal.service.messaging.DraftCasefileQueuePublisher;
+import uk.gov.hmcts.opal.service.messaging.DraftCasefileQueueMessageValidator;
 import uk.gov.hmcts.opal.repository.DraftCasefileSummaryProjection;
 import uk.gov.hmcts.opal.validator.DraftCasefileValidator;
 import uk.gov.hmcts.opal.validator.DraftCasefileQueryValidator;
@@ -61,7 +62,8 @@ class DraftCasefileListServiceTest {
         mock(DraftCasefileUpdater.class),
         mock(DraftCasefileAddResponseMapper.class), mock(DraftCasefileGetMapper.class), summaryMapper,
         new DraftCasefileParticipantCategoryResolver(),
-        events, clock, mock(DraftCasefileQueuePublisher.class));
+        events, clock, mock(DraftCasefileQueuePublisher.class),
+        new DraftCasefileQueueMessageValidator());
 
     @BeforeEach
     void authorise() {
