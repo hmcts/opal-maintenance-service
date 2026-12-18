@@ -553,7 +553,6 @@ components:
         age:
           type: "string"
       required:
-        - "forenames"
         - "surname"
       x-omit-null-fields: true
     SummaryOrganisationDetails:
@@ -578,7 +577,6 @@ components:
         restrict_personal_information:
           type: "boolean"
       required:
-        - "forenames"
         - "surname"
       x-omit-null-fields: true
     PayoutStatus:

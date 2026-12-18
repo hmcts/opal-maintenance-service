@@ -39,6 +39,25 @@ class ApplicantAccountSummaryMapperTest {
     }
 
     @Test
+    void surnameOnlyApplicantOmitsForenamesAndPreservesRespondentForenames() throws IOException {
+        JsonNode value = serialized(data().toBuilder().forenames(null).build(), clock);
+        JsonNode applicant = value.at("/applicant_account_party/party_details/individual_details");
+        assertThat(applicant.has("forenames")).isFalse();
+        assertThat(applicant.path("surname").asString()).isEqualTo("Applicant");
+        assertThat(value.at("/respondent_individual_details/forenames").asString()).isEqualTo("Synthetic");
+    }
+
+    @Test
+    void surnameOnlyRespondentOmitsForenamesAndPreservesApplicantForenames() throws IOException {
+        JsonNode value = serialized(data().toBuilder().respondentForenames(null).build(), clock);
+        JsonNode respondent = value.at("/respondent_individual_details");
+        assertThat(respondent.has("forenames")).isFalse();
+        assertThat(respondent.path("surname").asString()).isEqualTo("Respondent");
+        assertThat(value.at("/applicant_account_party/party_details/individual_details/forenames").asString())
+            .isEqualTo("Synthetic");
+    }
+
+    @Test
     void organisationAndNonCreditorOmitInapplicableObjects() throws IOException {
         JsonNode value = serialized(data().toBuilder().organisation(true).organisationName("Synthetic organisation")
             .isCreditor(false).build(), clock);

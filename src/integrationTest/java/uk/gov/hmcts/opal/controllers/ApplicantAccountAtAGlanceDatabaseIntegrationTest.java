@@ -73,6 +73,33 @@ class ApplicantAccountAtAGlanceDatabaseIntegrationTest extends BaseIntegrationTe
             .andExpect(jsonPath("$.payout_status").doesNotExist());
     }
 
+    @Test
+    @JiraStory("PO-11777")
+    @JiraEpic("PO-6507")
+    void surnameOnlyApplicantReturns200WithForenamesOmitted() throws Exception {
+        jdbc.update("UPDATE parties SET forenames = NULL WHERE party_id = 9000000004");
+        assertThat(repository.findByAccountId(9000000003L).getFirst().forenames()).isNull();
+        request().andExpect(status().isOk())
+            .andExpect(jsonPath("$.applicant_account_party.party_details.individual_details.forenames")
+                .doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.applicant_account_party.party_details.individual_details.surname")
+                .value("Applicant"))
+            .andExpect(jsonPath("$.respondent_individual_details.forenames").value("Synthetic"));
+    }
+
+    @Test
+    @JiraStory("PO-11777")
+    @JiraEpic("PO-6507")
+    void surnameOnlyRespondentReturns200WithForenamesOmitted() throws Exception {
+        jdbc.update("UPDATE parties SET forenames = NULL WHERE party_id = 9000000005");
+        assertThat(repository.findByAccountId(9000000003L).getFirst().respondentForenames()).isNull();
+        request().andExpect(status().isOk())
+            .andExpect(jsonPath("$.respondent_individual_details.forenames").doesNotHaveJsonPath())
+            .andExpect(jsonPath("$.respondent_individual_details.surname").value("Respondent"))
+            .andExpect(jsonPath("$.applicant_account_party.party_details.individual_details.forenames")
+                .value("Synthetic"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"active", "expired", "completed"})
     @JiraStory("PO-11777")

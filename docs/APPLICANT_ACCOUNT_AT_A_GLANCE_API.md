@@ -56,7 +56,7 @@ number, fixed party type `Applicant`, party details and address. Party details
 contains its party ID, Boolean organisation flag and exactly one individual or
 organisation object. Null stored organisation is returned as false.
 
-An individual returns forenames/surname plus applicable title, DOB, derived Age
+An individual requires surname and returns forenames only when present, plus applicable title, DOB, derived Age
 and restriction flag. Age is a response-only String of completed whole years,
 using the injected server Clock and calendar-date arithmetic. Missing DOB omits
 DOB/Age. An organisation returns only organisation name in its details object.
@@ -64,7 +64,9 @@ Address includes address line 1 and country ID as String, plus available optiona
 lines 2–5 and postcode.
 
 Respondent individual details permits only title, forenames, surname and
-restriction flag; it never returns Respondent DOB or Age. Contact, third-party,
+restriction flag; only surname is required. A NULL Applicant or Respondent
+forenames value is omitted independently, preserving a successful response for
+surname-only parties. Respondent DOB or Age is never returned. Contact, third-party,
 banking, aliases, restriction reason and organisation foreign reference are not
 summary properties. Operation-owned generated schemas omit absent optional
 fields and reject additional response properties.
@@ -151,6 +153,44 @@ are not execution evidence by themselves.
 
 Application rollback removes the endpoint implementation without removing the
 additive upstream view. Database recovery remains owned by its DB delivery.
+
+## Review correction verification — 18 December 2026
+
+On PR #441 baseline `8513fe1b5cabdf4ebf8d916307e0de1fe6cfd2f9`, make
+forenames optional in both summary individual schemas while retaining required
+surname and omission of NULL optional fields. Separate mapper and real-view
+HTTP cases clear Applicant and Respondent forenames independently and verify
+the other party's forenames remain present.
+
+Before the schema correction, `./gradlew test --tests '*ApplicantAccountSummaryMapperTest' --no-daemon --console=plain`
+failed only the two new cases (6 cases total). The real-view command
+`./gradlew integration --tests '*ApplicantAccountAtAGlanceDatabaseIntegrationTest' --no-daemon --console=plain`
+failed only the two new cases (11 total), each expecting 200 and receiving 500.
+
+After correction, using Java 21 and disposable PostgreSQL 17:
+
+- `./gradlew test --tests '*ApplicantAccountSummaryMapperTest' integration --tests '*ApplicantAccountAtAGlanceDatabaseIntegrationTest' --tests '*ApplicantAccountAtAGlanceIntegrationTest' --no-daemon --console=plain`
+  passed in 32s: 6 mapper cases and 30 HTTP cases, zero skips/failures. This used
+  a disposable validation copy with all 346 tracked application, test and build
+  files byte-equal to the branch, plus only the three upstream migrations from
+  revision `e88817de73f673b4f8ee7ece2910ce4885bf769f` identified above; their Git
+  blob hashes matched upstream. No provider migration is added to this PR.
+- `./gradlew build jacocoTestReport --no-daemon --console=plain` passed in
+  18m 54s: 758 unit cases and 679 integration cases passed, zero failures/errors.
+  The 26 integration skips comprise 11 view-dependent cases (all verified in
+  the provider run above) and 15 existing Service Bus cases requiring dedicated
+  broker configuration. Both database profiles and framework checks passed.
+- `cmp build/openapi-bundled.yaml build/resources/main/openapi-bundled.yaml`
+  and `git diff --check` passed. Generated summary getters mark forenames
+  optional and surname required. Independent review found no blocking defects.
+
+These checks used
+`JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home`.
+There are no migration, configuration, dependency or authentication changes.
+The existing functional/smoke, external guidance/publication, provider deployment
+and human verification limitations below remain; the original ticket remains
+**Not Agent Complete**. Functional/smoke checks require the compatible running
+service and authentication setup described below and were not run here.
 
 ## Verification record — 17 December 2026
 
