@@ -5,11 +5,11 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-public record RespondentAccountPersonalDataEvent(Long userId, String ipAddress, Instant occurredAt,
+public record AccountConsultationEvent(Long userId, String ipAddress, Instant occurredAt,
                                                 String operationId,
-                                                Map<ParticipantCategory, List<Long>> participantIdsByCategory) {
-    public RespondentAccountPersonalDataEvent {
-        Map<ParticipantCategory, List<Long>> copy = new EnumMap<>(ParticipantCategory.class);
+                                                Map<AccountParticipantCategory, List<Long>> participantIdsByCategory) {
+    public AccountConsultationEvent {
+        Map<AccountParticipantCategory, List<Long>> copy = new EnumMap<>(AccountParticipantCategory.class);
         participantIdsByCategory.forEach((category, ids) -> {
             List<Long> unique = ids.stream().distinct().toList();
             if (!unique.isEmpty()) {
@@ -19,10 +19,4 @@ public record RespondentAccountPersonalDataEvent(Long userId, String ipAddress, 
         participantIdsByCategory = Map.copyOf(copy);
     }
 
-    public enum ParticipantCategory {
-        RESPONDENT,
-        APPLICANT,
-        THIRD_PARTY,
-        EMPLOYER
-    }
 }
