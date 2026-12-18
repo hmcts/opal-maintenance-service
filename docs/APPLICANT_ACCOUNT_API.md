@@ -150,3 +150,27 @@ command is not evidence that it passed.
 The separate PO-11777 summary operation and its after-commit logging lifecycle
 are documented in [Applicant Account At a Glance](APPLICANT_ACCOUNT_AT_A_GLANCE_API.md).
 The full GET behavior described above remains unchanged.
+
+## Applicant amendment logging component
+
+PO-11779 adds `ApplicantAccountAlterationPersonalDataLogging` as a separate
+component for a future Applicant PATCH save. The PATCH caller is not delivered
+by this component. It must supply only identifiers of individuals whose personal
+data actually changed, retaining removed contact IDs before deletion and using
+persisted IDs for new contacts. It calls `publish` once inside the save
+transaction after mutation, flush, audit finalisation and version update.
+
+The component submits one `ALTERATION` payload named `Amend Applicant Details`
+after commit, grouping distinct `RM_PARTY` and `RM_THIRD_PARTY_CONTACT` identifiers.
+It captures authenticated actor ID, request IP, server UTC time and correlation
+metadata before transaction completion. Empty subject sets, rollback and
+publication outside a transaction produce no submission. Transport rejection or
+exception produces a non-sensitive operation/correlation diagnostic and does not
+throw or replay the business write. This callback does not guarantee delivery
+across a process crash or verify downstream persistence.
+
+Existing GET Consultation logging keeps its lifecycle described above. The new
+component does not determine bank-amendment entitlement, grant permissions,
+implement changed-subject detection or complete the PATCH endpoint. Incoming
+Logging Service identifier support is user-confirmed; deployment verification,
+real PATCH integration tests and external LLD publication remain outstanding.
