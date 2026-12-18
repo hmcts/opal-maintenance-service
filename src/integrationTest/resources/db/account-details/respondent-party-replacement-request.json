@@ -1,0 +1,62 @@
+{
+  "respondent_account_party": {
+    "party_id": "930011",
+    "individual_details": {
+      "title": "Mr",
+      "forenames": "Daniel James",
+      "surname": "Turner",
+      "date_of_birth": "1986-04-17",
+      "national_insurance_number": "AB123456C",
+      "other_personal_information": "Prefers correspondence by email.",
+      "restrict_personal_information": false,
+      "restriction_reason": null,
+      "aliases": [
+        {"alias_id": "930501", "sequence_number": 1, "forenames": "Daniel James", "surname": "Taylor"}
+      ]
+    },
+    "address_details": {
+      "address_line_1": "34 Willow Road",
+      "address_line_2": "Edgbaston",
+      "address_line_3": "Birmingham",
+      "address_line_4": null,
+      "address_line_5": null,
+      "postcode": "B15 2QP",
+      "country_id": "930021"
+    },
+    "contact_details": {
+      "primary_email_address": "daniel.turner@example.com",
+      "secondary_email_address": null,
+      "main_telephone_number": "07700 900123",
+      "other_telephone_number": null
+    },
+    "employment_details": {
+      "employer_name": "Westbrook Engineering Ltd",
+      "employee_reference": "EMP-04217",
+      "employer_email_address": "payroll.westbrook@example.com",
+      "employer_telephone_number": "01632 960042",
+      "employer_address": {
+        "address_line_1": "Unit 5",
+        "address_line_2": "Riverside Business Park",
+        "address_line_3": "Birmingham",
+        "address_line_4": null,
+        "address_line_5": null,
+        "postcode": "B24 9QR",
+        "country_id": "930021"
+      }
+    },
+    "third_party_details": {
+      "name": "Harriet Evans",
+      "relationship": "Solicitor",
+      "reference": "HE/DT/2026/014",
+      "address": {
+        "address_line_1": "Kingswell Solicitors",
+        "address_line_2": "18 Market Street",
+        "address_line_3": "Birmingham",
+        "address_line_4": null,
+        "address_line_5": null,
+        "postcode": "B3 2LF",
+        "country_id": "930021"
+      }
+    }
+  }
+}

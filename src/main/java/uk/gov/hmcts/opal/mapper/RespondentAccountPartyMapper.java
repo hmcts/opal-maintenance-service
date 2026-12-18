@@ -11,6 +11,7 @@ import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyDetails;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyEmployment;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyIndividual;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyResponse;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountReplacePartyResponse;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyThirdParty;
 import uk.gov.hmcts.opal.repository.RespondentAccountPartyProjection;
 
@@ -29,16 +30,32 @@ public abstract class RespondentAccountPartyMapper {
     ) {
         var row = rows.getFirst();
         var response = responseFields(row);
-        var individual = response.getRespondentAccountParty().getIndividualDetails();
-        individual.setAliases(aliases(rows));
-        individual.setAge(completedYears(row.getDateOfBirth(), today));
+        completeIndividual(response.getRespondentAccountParty().getIndividualDetails(), rows, today);
         return response;
     }
 
-    // MapStruct implements these protected hooks; only the complete response mapping is public.
+    /** Maps the saved database rows into the PUT response, including generated associated-record IDs. */
+    public RespondentAccountReplacePartyResponse toReplacementResponse(
+        List<RespondentAccountPartyProjection> rows, LocalDate today
+    ) {
+        var response = replacementFields(rows.getFirst());
+        completeIndividual(response.getRespondentAccountParty().getIndividualDetails(), rows, today);
+        return response;
+    }
+
+    private void completeIndividual(RespondentAccountPartyIndividual individual,
+                                    List<RespondentAccountPartyProjection> rows, LocalDate today) {
+        individual.setAliases(aliases(rows));
+        individual.setAge(completedYears(rows.getFirst().getDateOfBirth(), today));
+    }
+
+    // MapStruct implements these protected hooks; public methods map database rows to JSON DTOs.
     // BIGINT IDs become decimal strings at the JSON boundary so browsers cannot round them.
     @Mapping(target = "respondentAccountParty", source = ".")
     protected abstract RespondentAccountPartyResponse responseFields(RespondentAccountPartyProjection row);
+
+    @Mapping(target = "respondentAccountParty", source = ".")
+    protected abstract RespondentAccountReplacePartyResponse replacementFields(RespondentAccountPartyProjection row);
 
     @Mapping(target = "individualDetails", source = ".")
     @Mapping(target = "addressDetails", source = ".", qualifiedByName = "respondentAddress")

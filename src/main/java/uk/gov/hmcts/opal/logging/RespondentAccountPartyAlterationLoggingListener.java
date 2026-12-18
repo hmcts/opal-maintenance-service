@@ -1,0 +1,78 @@
+package uk.gov.hmcts.opal.logging;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import uk.gov.hmcts.opal.event.RespondentAccountPartyAlterationEvent;
+import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory;
+import uk.gov.hmcts.opal.logging.integration.dto.IdentifierType;
+import uk.gov.hmcts.opal.logging.integration.dto.ParticipantIdentifier;
+import uk.gov.hmcts.opal.logging.integration.dto.PersonalDataProcessingCategory;
+import uk.gov.hmcts.opal.logging.integration.dto.PersonalDataProcessingLogDetails;
+import uk.gov.hmcts.opal.logging.integration.service.LoggingService;
+
+import java.time.ZoneOffset;
+
+@Component
+@RequiredArgsConstructor
+@Slf4j
+public class RespondentAccountPartyAlterationLoggingListener {
+
+    private final LoggingService loggingService;
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = false)
+    public void onAlteration(RespondentAccountPartyAlterationEvent event) {
+        for (ParticipantCategory category : ParticipantCategory.values()) {
+            var ids = event.participantIdsByCategory().get(category);
+            if (ids == null || ids.isEmpty()) {
+                continue;
+            }
+            String operation = switch (category) {
+                case RESPONDENT -> "Amend Respondent Details - Respondent";
+                case APPLICANT -> throw new IllegalArgumentException("Invalid alteration category");
+                case THIRD_PARTY -> "Amend Respondent Details - Third Party";
+                case EMPLOYER -> "Amend Respondent Details - Employer";
+            };
+            LiveIdentifierType identifierType = switch (category) {
+                case RESPONDENT -> LiveIdentifierType.RM_PARTY_ID;
+                case THIRD_PARTY -> LiveIdentifierType.RM_THIRD_PARTY_CONTACT_ID;
+                case EMPLOYER -> LiveIdentifierType.RM_DEBTOR_DETAIL_ID;
+                case APPLICANT -> throw new IllegalArgumentException("Invalid alteration category");
+            };
+            try {
+                PersonalDataProcessingLogDetails details = PersonalDataProcessingLogDetails.builder()
+                    .category(PersonalDataProcessingCategory.ALTERATION)
+                    .businessIdentifier(operation)
+                    .createdAt(event.occurredAt().atOffset(ZoneOffset.UTC))
+                    .createdBy(new ParticipantIdentifier(event.userId().toString(), LiveIdentifierType.OPAL_USER_ID))
+                    .ipAddress(event.ipAddress())
+                    .individuals(ids.stream()
+                        .map(id -> new ParticipantIdentifier(id.toString(), identifierType)).toList())
+                    .build();
+                if (!loggingService.personalDataAccessLogAsync(details)) {
+                    logFailure(operation, event.operationId());
+                }
+            } catch (RuntimeException exception) {
+                logFailure(operation, event.operationId());
+            }
+        }
+    }
+
+    private static void logFailure(String operation, String operationId) {
+        log.error("Personal data logging publication failed: operation={} operation_id={}", operation, operationId);
+    }
+
+    private enum LiveIdentifierType implements IdentifierType {
+        OPAL_USER_ID,
+        RM_PARTY_ID,
+        RM_THIRD_PARTY_CONTACT_ID,
+        RM_DEBTOR_DETAIL_ID;
+
+        @Override
+        public String getType() {
+            return name();
+        }
+    }
+}

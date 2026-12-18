@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import tools.jackson.databind.json.JsonMapper;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountPartyResponse;
+import uk.gov.hmcts.opal.generated.model.RespondentAccountReplacePartyResponse;
 
 import java.io.IOException;
 
@@ -37,5 +38,24 @@ class RespondentAccountResponseValidatorTest {
         };
         assertThatThrownBy(() -> validator.validate(broken)).isInstanceOf(IllegalStateException.class)
             .hasMessage("Invalid Respondent account party").hasNoCause();
+    }
+
+    @Test
+    void replacementSchemaFailureIsSafeServerFailure() {
+        assertThatThrownBy(() -> validator.validate(new RespondentAccountReplacePartyResponse()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Invalid Respondent account party replacement").hasNoCause();
+    }
+
+    @Test
+    void replacementSerialisationFailureIsSafeServerFailure() {
+        var broken = new RespondentAccountReplacePartyResponse() {
+            @Override
+            public String getVersionNumber() {
+                throw new IllegalStateException("PRIVATE_REPLACEMENT_RESPONSE");
+            }
+        };
+        assertThatThrownBy(() -> validator.validate(broken)).isInstanceOf(IllegalStateException.class)
+            .hasMessage("Invalid Respondent account party replacement").hasNoCause();
     }
 }

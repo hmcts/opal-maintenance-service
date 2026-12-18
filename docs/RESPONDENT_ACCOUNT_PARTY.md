@@ -116,7 +116,8 @@ sequence/ID ordering, so mapping only converts that ordered database representat
 into the JSON response and nested alias objects. A missing LEFT JOIN alias becomes
 an empty response array; saved alias IDs and order are preserved.
 
-The mapper's single public method returns the complete response DTO. Simple
+The mapper's public entry points convert database rows directly into GET or PUT
+response DTOs. Simple
 intermediate conversions stay private, with protected MapStruct generation hooks
 for nested response fields. The mapper does not call validation or persistence.
 `RespondentAccountResponseValidator` separately checks the completed API schema.
@@ -156,18 +157,15 @@ Processing order:
 The existing `release-1c-rm-account-details` gate requires explicit true. False
 and unavailable evaluation return 404 Feature Disabled before account access.
 Authentication remains required. Success negotiates application/json only;
-problem-only Accept and an effective JSON quality of zero are rejected before
-account access. A specific JSON exclusion takes precedence over a broader
-wildcard; a specific JSON allowance takes precedence over a wildcard exclusion.
+unsupported response formats, including problem-only Accept, are rejected before
+account access. Spring MVC handles Accept negotiation without custom quality-value checks.
 Common safe Problem JSON
 covers 400/401/403/404/406/408/500/503 without ETag or personal data.
 
-The account-only Party GET/HEAD route is registered in the inherited
-`RespondentAccountReadExceptionHandler`, alongside At-a-Glance and Header.
-Negotiation can fail before controller selection, so this single advice matches
-the parsed path and method explicitly to preserve the documented 406 response.
-It uses shared safe Problem Details and delegates unlisted requests to the
-existing shared handler, retaining other APIs' current behaviour.
+The shared exception handler in `opal-common-lib` 0.3.42 supplies the documented
+406 response when negotiation fails, including before controller selection.
+Party uses its shared safe Problem Details without local Respondent exception
+advice.
 
 Matching quoted/weak version validators retain Spring's 304/no-body/no-Consultation
 behavior. Ordinary and nonmatching reads return/log the prepared resource.
