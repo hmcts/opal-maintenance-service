@@ -128,6 +128,68 @@ paths:
             application/problem+json:
               schema:
                 $ref: "./common.yaml#/components/schemas/ProblemDetail"
+  "/applicant-accounts/{applicantAccountId}/header-summary":
+    get:
+      tags:
+        - ApplicantAccount
+      operationId: getApplicantAccountHeaderSummary
+      summary: Get Applicant account header summary
+      parameters:
+        - name: applicantAccountId
+          in: path
+          required: true
+          description: Positive decimal creditor account identifier, at most 9223372036854775807.
+          schema:
+            type: string
+            pattern: '^[1-9][0-9]{0,18}$'
+      responses:
+        '200':
+          description: Applicant account header summary
+          headers:
+            ETag:
+              description: Version of the requested creditor account, matching body version.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeaderSummaryResponse'
+        '400':
+          description: Invalid account identifier
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '401':
+          description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '403':
+          description: Account-view permission required
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '404':
+          description: Applicant account not found or feature disabled
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '500':
+          description: Inconsistent account data
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
+        '503':
+          description: Database unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/ProblemDetail'
 components:
   schemas:
     GetResponse:
@@ -595,3 +657,166 @@ components:
         - "payment_method"
         - "payment_hold"
       x-omit-null-fields: true
+
+    HeaderSummaryResponse:
+      type: "object"
+      additionalProperties: false
+      properties:
+        applicant_account_id:
+          type: "string"
+          pattern: "^[1-9][0-9]{0,18}$"
+        respondent_account_id:
+          type: "string"
+          pattern: "^[1-9][0-9]{0,18}$"
+        applicant_account_party_id:
+          type: "string"
+          pattern: "^[1-9][0-9]{0,18}$"
+        party_id:
+          type: "string"
+          pattern: "^[1-9][0-9]{0,18}$"
+        applicant_account_number:
+          type: "string"
+        business_unit_id:
+          type: "integer"
+          minimum: 1
+          maximum: 32767
+        version:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+        account_status_reference:
+          $ref: "#/components/schemas/HeaderAccountStatusReference"
+        party_details:
+          $ref: "#/components/schemas/HeaderPartyDetails"
+        is_creditor:
+          type: "boolean"
+        has_outstanding_case_hearing:
+          type: "boolean"
+          const: false
+        awaiting_payout:
+          type: "number"
+          minimum: 0
+          multipleOf: 0.01
+        payment_hold:
+          type: "boolean"
+      required:
+        - "applicant_account_id"
+        - "respondent_account_id"
+        - "applicant_account_party_id"
+        - "party_id"
+        - "applicant_account_number"
+        - "business_unit_id"
+        - "version"
+        - "account_status_reference"
+        - "party_details"
+        - "is_creditor"
+        - "has_outstanding_case_hearing"
+      x-omit-null-fields: true
+      allOf:
+        -
+          if:
+            properties:
+              is_creditor:
+                const: true
+            required:
+              - "is_creditor"
+          then:
+            required:
+              - "awaiting_payout"
+              - "payment_hold"
+          else:
+            not:
+              anyOf:
+                -
+                  required:
+                    - "awaiting_payout"
+                -
+                  required:
+                    - "payment_hold"
+    HeaderPartyDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        organisation:
+          type: "boolean"
+        individual_details:
+          $ref: "#/components/schemas/HeaderIndividualDetails"
+        organisation_details:
+          $ref: "#/components/schemas/HeaderOrganisationDetails"
+      required:
+        - "organisation"
+      x-omit-null-fields: true
+      allOf:
+        -
+          if:
+            properties:
+              organisation:
+                const: true
+            required:
+              - "organisation"
+          then:
+            required:
+              - "organisation_details"
+            not:
+              required:
+                - "individual_details"
+          else:
+            required:
+              - "individual_details"
+            not:
+              required:
+                - "organisation_details"
+    HeaderIndividualDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        title:
+          type: "string"
+        forenames:
+          type: "string"
+        surname:
+          type: "string"
+      required:
+        - "surname"
+      x-omit-null-fields: true
+    HeaderOrganisationDetails:
+      type: "object"
+      additionalProperties: false
+      properties:
+        organisation_name:
+          type: "string"
+      required:
+        - "organisation_name"
+      x-omit-null-fields: true
+    HeaderAccountStatusReference:
+      type: "object"
+      additionalProperties: false
+      properties:
+        account_status_code:
+          type: "string"
+          enum:
+            - "L"
+            - "C"
+        account_status_display_name:
+          type: "string"
+          enum:
+            - "Live"
+            - "Completed"
+      required:
+        - "account_status_code"
+        - "account_status_display_name"
+      x-omit-null-fields: true
+      allOf:
+        -
+          if:
+            properties:
+              account_status_code:
+                const: "L"
+          then:
+            properties:
+              account_status_display_name:
+                const: "Live"
+          else:
+            properties:
+              account_status_display_name:
+                const: "Completed"
