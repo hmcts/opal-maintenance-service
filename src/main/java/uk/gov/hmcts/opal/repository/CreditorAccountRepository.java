@@ -13,6 +13,23 @@ public interface CreditorAccountRepository
     extends JpaRepository<CreditorAccountEntity, Long>, CreditorAccountWriteOperations {
 
     @Query("""
+        select a.creditorAccountId as accountId, a.businessUnitId as businessUnitId,
+               a.versionNumber as versionNumber
+        from CreditorAccountEntity a where a.creditorAccountId = :id and a.creditorAccountType = 'MN'
+        """)
+    Optional<AccountNoteTargetProjection> findMinorCreditorNoteTargetById(@Param("id") Long accountId);
+
+    // EXISTS verifies the Applicant role without multiplying the receiving account when links are repeated.
+    @Query(value = """
+        SELECT a.creditor_account_id AS "accountId", a.business_unit_id AS "businessUnitId",
+               a.version_number AS "versionNumber"
+        FROM public.creditor_accounts a WHERE a.creditor_account_id=:id
+          AND EXISTS(SELECT 1 FROM public.respondent_account_parties r
+                     WHERE r.association_type='Applicant' AND r.associated_account_id=a.creditor_account_id)
+        """, nativeQuery = true)
+    Optional<AccountNoteTargetProjection> findApplicantNoteTargetById(@Param("id") Long accountId);
+
+    @Query("""
         select a from CreditorAccountEntity a left join fetch a.minorCreditorParty
         where a.creditorAccountId = :id and a.creditorAccountType = 'MN'
         """)
