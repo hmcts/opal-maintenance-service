@@ -153,7 +153,7 @@ sufficient validation.
   PostgreSQL failures, design evidence, and release requirements.
 - Follow the canonical
   [procedure exception contract](DATABASE_MIGRATIONS.md#exception-messages-and-defaults)
-  and [INSERT layout](DATABASE_MIGRATIONS.md#sql-readability). New Maintenance
+  and [INSERT and view layout](DATABASE_MIGRATIONS.md#sql-readability). New Maintenance
   procedures use the common explicit catch/rethrow block. Preserve the original
   SQLSTATE and diagnostics; unchanged rethrow does not sanitise errors. Keep
   backend validation, response handling and safe logging ownership evidenced
