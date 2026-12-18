@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import uk.gov.hmcts.opal.common.launchdarkly.FeatureToggle;
 import uk.gov.hmcts.opal.generated.http.api.MinorCreditorAccountApi;
+import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountAtAGlanceResponse;
 import uk.gov.hmcts.opal.generated.model.MinorCreditorAccountHeaderResponse;
 import uk.gov.hmcts.opal.service.MinorCreditorAccountService;
 
@@ -26,6 +27,19 @@ public class MinorCreditorAccountApiController implements MinorCreditorAccountAp
         Long creditorAccountId
     ) {
         var result = service.getHeaderSummary(creditorAccountId);
+        return ResponseEntity.ok()
+            .eTag(Long.toString(result.version()))
+            .body(result.response());
+    }
+
+    @Override
+    @GetMapping(value = "/minor-creditor-accounts/{creditorAccountId}/at-a-glance",
+        produces = APPLICATION_JSON_VALUE)
+    @FeatureToggle(feature = "release-1c-rm-account-details")
+    public ResponseEntity<MinorCreditorAccountAtAGlanceResponse> getMinorCreditorAccountAtAGlance(
+        Long creditorAccountId
+    ) {
+        var result = service.getAtAGlance(creditorAccountId);
         return ResponseEntity.ok()
             .eTag(Long.toString(result.version()))
             .body(result.response());

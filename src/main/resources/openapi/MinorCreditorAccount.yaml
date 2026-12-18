@@ -75,6 +75,75 @@ paths:
             application/problem+json:
               schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
 
+  /minor-creditor-accounts/{creditorAccountId}/at-a-glance:
+    get:
+      tags: [MinorCreditorAccount]
+      operationId: getMinorCreditorAccountAtAGlance
+      summary: Gets the Minor Creditor account At a Glance
+      description: >-
+        Requires Search and View Accounts in the owning Business Unit and the
+        release-1c-rm-account-details feature flag. Includes identity, address,
+        optional linked Respondent including its restriction flag, stored creditor
+        version and payout status. Payment hold is always false. Restriction
+        reasons, creditor restrictions and banking are excluded.
+      security:
+        - MinorCreditorAccountBearerAuth: []
+      parameters:
+        - name: creditorAccountId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Minor Creditor account At a Glance
+          headers:
+            ETag:
+              description: Quoted governing creditor account version
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AtAGlanceResponse'}
+        '400':
+          description: Invalid account identifier
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '403':
+          description: Required owning-Business-Unit permission is absent
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '404':
+          description: Account not found or Feature Disabled
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '406':
+          description: Unsupported response media type
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '408':
+          description: Database read timeout
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '500':
+          description: Response preparation failed or Summary rows are ambiguous
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '503':
+          description: Database unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+
 components:
   securitySchemes:
     MinorCreditorAccountBearerAuth:
@@ -157,3 +226,131 @@ components:
       required: [organisation_name]
       properties:
         organisation_name: {type: string}
+
+    AtAGlanceResponse:
+      type: object
+      additionalProperties: false
+      required: [creditor_account_id, version_number, party_details, address_details, payout_status]
+      properties:
+        creditor_account_id: {type: string, pattern: '^[1-9][0-9]*$'}
+        version_number: {type: string, pattern: '^[0-9]+$'}
+        party_details: {$ref: '#/components/schemas/AtAGlancePartyDetails'}
+        address_details: {$ref: '#/components/schemas/AtAGlanceAddress'}
+        respondent_account_id:
+          type: string
+          pattern: '^[1-9][0-9]*$'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        respondent_account_number:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        respondent_individual_details:
+          $ref: '#/components/schemas/AtAGlanceRespondentIndividual'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        payout_status: {$ref: '#/components/schemas/AtAGlancePayoutStatus'}
+      allOf:
+        - if:
+            anyOf:
+              - required: [respondent_account_id]
+              - required: [respondent_account_number]
+              - required: [respondent_individual_details]
+          then:
+            required: [respondent_account_id, respondent_account_number, respondent_individual_details]
+
+    AtAGlancePartyDetails:
+      type: object
+      additionalProperties: false
+      required: [party_id, organisation]
+      properties:
+        party_id: {type: string, pattern: '^[1-9][0-9]*$'}
+        organisation: {type: boolean}
+        individual_details:
+          $ref: '#/components/schemas/AtAGlanceIndividualDetails'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        organisation_details:
+          $ref: '#/components/schemas/AtAGlanceOrganisationDetails'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+      allOf:
+        - if:
+            properties:
+              organisation: {const: false}
+            required: [organisation]
+          then:
+            required: [individual_details]
+            not:
+              required: [organisation_details]
+        - if:
+            properties:
+              organisation: {const: true}
+            required: [organisation]
+          then:
+            required: [organisation_details]
+            not:
+              required: [individual_details]
+
+    AtAGlanceIndividualDetails:
+      type: object
+      additionalProperties: false
+      required: [forenames, surname]
+      properties:
+        title:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        forenames: {type: string}
+        surname: {type: string}
+
+    AtAGlanceOrganisationDetails:
+      type: object
+      additionalProperties: false
+      required: [organisation_name]
+      properties:
+        organisation_name: {type: string}
+
+    AtAGlanceAddress:
+      type: object
+      additionalProperties: false
+      required: [address_line_1, country_id, country_name]
+      properties:
+        address_line_1: {type: string}
+        address_line_2:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        address_line_3:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        address_line_4:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        address_line_5:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        postcode:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        country_id: {type: string, pattern: '^[1-9][0-9]*$'}
+        country_name: {type: string}
+
+    AtAGlanceRespondentIndividual:
+      type: object
+      additionalProperties: false
+      required: [forenames, surname, restrict_personal_information]
+      properties:
+        title:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        forenames: {type: string}
+        surname: {type: string}
+        restrict_personal_information: {type: boolean}
+
+    AtAGlancePayoutStatus:
+      type: object
+      additionalProperties: false
+      required: [payment_method, payment_hold]
+      properties:
+        payment_method: {type: string, enum: [BACS payments, Cheque payments]}
+        payment_hold: {type: boolean}
+      allOf:
+        - if:
+            required: [payment_hold]
+          then:
+            properties:
+              payment_hold: {const: false}
