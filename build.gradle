@@ -230,6 +230,8 @@ tasks.register('integration', Test) {
   dependsOn 'clearIntegrationReports'
   testClassesDirs = sourceSets.integrationTest.output.classesDirs
   classpath = sourceSets.integrationTest.runtimeClasspath
+  // CapturedOutput assertions must observe correlation and privacy logs before the request returns.
+  environment 'ROOT_APPENDER', 'CONSOLE'
   finalizedBy 'packageIntegrationOutput'
 }
 

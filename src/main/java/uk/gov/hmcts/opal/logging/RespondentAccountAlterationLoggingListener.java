@@ -5,7 +5,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
-import uk.gov.hmcts.opal.event.RespondentAccountPartyAlterationEvent;
+import uk.gov.hmcts.opal.event.RespondentAccountAlterationEvent;
+import uk.gov.hmcts.opal.event.RespondentAccountAlterationEvent.Operation;
 import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory;
 import uk.gov.hmcts.opal.logging.integration.dto.IdentifierType;
 import uk.gov.hmcts.opal.logging.integration.dto.ParticipantIdentifier;
@@ -18,29 +19,19 @@ import java.time.ZoneOffset;
 @Component
 @RequiredArgsConstructor
 @Slf4j
-public class RespondentAccountPartyAlterationLoggingListener {
+public class RespondentAccountAlterationLoggingListener {
 
     private final LoggingService loggingService;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = false)
-    public void onAlteration(RespondentAccountPartyAlterationEvent event) {
+    public void onAlteration(RespondentAccountAlterationEvent event) {
         for (ParticipantCategory category : ParticipantCategory.values()) {
             var ids = event.participantIdsByCategory().get(category);
             if (ids == null || ids.isEmpty()) {
                 continue;
             }
-            String operation = switch (category) {
-                case RESPONDENT -> "Amend Respondent Details - Respondent";
-                case APPLICANT -> throw new IllegalArgumentException("Invalid alteration category");
-                case THIRD_PARTY -> "Amend Respondent Details - Third Party";
-                case EMPLOYER -> "Amend Respondent Details - Employer";
-            };
-            LiveIdentifierType identifierType = switch (category) {
-                case RESPONDENT -> LiveIdentifierType.RM_PARTY_ID;
-                case THIRD_PARTY -> LiveIdentifierType.RM_THIRD_PARTY_CONTACT_ID;
-                case EMPLOYER -> LiveIdentifierType.RM_DEBTOR_DETAIL_ID;
-                case APPLICANT -> throw new IllegalArgumentException("Invalid alteration category");
-            };
+            String operation = operationName(event.operation(), category);
+            LiveIdentifierType identifierType = identifierType(category);
             try {
                 PersonalDataProcessingLogDetails details = PersonalDataProcessingLogDetails.builder()
                     .category(PersonalDataProcessingCategory.ALTERATION)
@@ -58,6 +49,27 @@ public class RespondentAccountPartyAlterationLoggingListener {
                 logFailure(operation, event.operationId());
             }
         }
+    }
+
+    private static String operationName(Operation operation, ParticipantCategory category) {
+        return switch (operation) {
+            case AMEND_CASE_INFORMATION -> "Amend Case Information - Respondent";
+            case AMEND_RESPONDENT_DETAILS -> switch (category) {
+                    case RESPONDENT -> "Amend Respondent Details - Respondent";
+                    case APPLICANT -> throw new IllegalArgumentException("Invalid alteration category");
+                    case THIRD_PARTY -> "Amend Respondent Details - Third Party";
+                    case EMPLOYER -> "Amend Respondent Details - Employer";
+                };
+        };
+    }
+
+    private static LiveIdentifierType identifierType(ParticipantCategory category) {
+        return switch (category) {
+            case RESPONDENT -> LiveIdentifierType.RM_PARTY_ID;
+            case THIRD_PARTY -> LiveIdentifierType.RM_THIRD_PARTY_CONTACT_ID;
+            case EMPLOYER -> LiveIdentifierType.RM_DEBTOR_DETAIL_ID;
+            case APPLICANT -> throw new IllegalArgumentException("Invalid alteration category");
+        };
     }
 
     private static void logFailure(String operation, String operationId) {

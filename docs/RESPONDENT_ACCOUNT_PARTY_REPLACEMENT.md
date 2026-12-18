@@ -1,9 +1,9 @@
 # Replace Respondent Account Party
 
 Maintenance Service LLD supplement for PO-11786. This records the implemented
-consumer and its verified provisional DB contract. Actual DB-team delivery,
-root PATCH interoperability and canonical external LLD publication/readback
-remain pending; this local supplement does not claim that external acceptance.
+consumer and its verified provisional DB contract. Actual DB-team delivery
+and canonical external LLD publication/readback remain pending; this local
+supplement does not claim that external acceptance.
 
 ## Contract and ownership
 
@@ -189,28 +189,37 @@ in the replacement service, in this order:
 2. Normalise, validate and compare effective values. Unchanged forms return the
    current version with no mutation, timestamp, amendment or Alteration event.
    A stale no-op still conflicts. Null contact and all-null contact are equivalent.
-3. Reject effective in-place Party/alias, debtor or third-party changes when the
-   relevant record is referenced by another account. Queries include other
-   Respondents and the applicable Creditor Party/contact references across BUs.
-   Unchanged shared groups and account-only third-party unlink remain allowed.
+3. Respondent Parties and their aliases belong to one Respondent account; the
+   application does not share them. Reject effective in-place Debtor Details or
+   third-party contact changes when those records are referenced by another
+   account, including Creditor contact references across BUs. Unchanged shared
+   details and account-only third-party unlink remain allowed.
 4. Call `p_audit_initialise`, apply whitelisted managed JPA changes, retain IDs,
    reconcile aliases, generate IDs for new children and update root links.
 5. Flush, call `p_audit_finalise`, then compare-and-set root version once.
-   Root stays `@Immutable/@Version`: Hibernate cannot refresh a locked immutable
-   versioned entity, so the fragment evicts its stale snapshot after native CAS.
-   PostgreSQL retains the transaction lock; saved output comes from a fresh read.
+   The shared `RespondentAccountEntity` maps PUT and PATCH to one managed account.
+   Its version and native child links are read-only to JPA; no automatic
+   `@Version` increment occurs during the earlier flush. After successful CAS,
+   the repository refreshes the managed account's version and links instead of
+   evicting it. PostgreSQL retains the transaction lock; saved output comes from
+   a fresh projection read.
 6. Read the saved rows and map them directly to the PUT response through
    `RespondentAccountPartyMapper.toReplacementResponse`. Validate the packaged
-   response schema, then let `RespondentAccountPartyAlterationLogger` select the
+   response schema, then let `RespondentAccountAlterationLogger` select the
    changed participants and queue immutable metadata. Commit before publication.
 
 The PUT never invokes the GET service or emits Consultation. No-op and changed
 PUTs always return 200, including when If-None-Match is present. Root version
 protects child-only changes as well as Party changes; malformed/missing If-Match
 is 400, stale 409. Overflow or invalid stored metadata fails without committing.
-Supported writers must follow this account/child lock protocol. Arbitrary SQL or
-imports introducing new shared references are outside this concurrency proof;
-reconcile any such actual writer before production acceptance.
+The Respondent association is trusted to identify an individual Respondent, so
+PUT does not repeat stored Party account-type/organisation or alias-organisation
+checks. The writable request remains individual-only; request validation and
+the submitted Party/retained alias identity checks remain in place.
+Supported writers must follow this account/child lock protocol and preserve
+exclusive Respondent Party ownership. Concurrent changes to Debtor Details or
+third-party contact sharing are outside this concurrency proof; reconcile any
+such actual writer before production acceptance.
 
 Effective Party-column changes set `parties.last_changed_date` to server UTC.
 Alias/employer/other-information/third-party-only changes do not touch it.
@@ -250,7 +259,7 @@ business amendment row, while still logging the affected personal-data group.
 
 ## Alteration mapping and failure behaviour
 
-`RespondentAccountPartyAlterationEvent` copies/deduplicates only typed IDs and
+`RespondentAccountAlterationEvent` copies/deduplicates only typed IDs and
 safe metadata before commit. `AFTER_COMMIT`, fallback disabled, publishes once
 per changed nonempty group:
 
@@ -290,9 +299,9 @@ and migration fresh/upgrade evidence. Deliver/verify those first, rerun consumer
 suites against their exact revision, then release this backend behind the flag.
 Disable the flag/redeploy the prior consumer to roll back; preserve committed
 business history and do not reverse applied migrations or recreate the local
-isolated tmpfs database. Native root-writer tests prove the shared version
-mechanism; actual PATCH -> stale PUT HTTP acceptance remains with the separate
-root PATCH delivery. Canonical Maintenance LLD target/publication/readback could
+isolated tmpfs database. Native root-writer tests and PO-11801 HTTP overlap tests prove the shared
+version mechanism against the provisional provider, including actual PATCH/PUT
+requests with each operation winning and the stale writer rolling back. Canonical Maintenance LLD target/publication/readback could
 not be established through available authorised tools; this supplement is the
 scoped local draft for that update.
 

@@ -5,7 +5,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import uk.gov.hmcts.opal.authorisation.MaintenanceUser;
 import uk.gov.hmcts.opal.dto.RespondentAccountPartyChanges;
-import uk.gov.hmcts.opal.event.RespondentAccountPartyAlterationEvent;
+import uk.gov.hmcts.opal.event.RespondentAccountAlterationEvent;
 import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountReplacePartyResponse;
 import uk.gov.hmcts.opal.mapper.RespondentAccountPartyMapperImpl;
@@ -20,9 +20,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static uk.gov.hmcts.opal.support.RespondentAccountPartyReplacementFixture.stored;
 
-class RespondentAccountPartyAlterationLoggerTest {
+class RespondentAccountAlterationLoggerTest {
     private final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
-    private final RespondentAccountPartyAlterationLogger logger = new RespondentAccountPartyAlterationLogger(publisher);
+    private final RespondentAccountAlterationLogger logger = new RespondentAccountAlterationLogger(publisher);
     private final MaintenanceUser user = new MaintenanceUser(123L, "BUU-1", "Test user", "192.0.2.1");
     private final Instant occurredAt = Instant.parse("2026-12-02T12:00:00Z");
 
@@ -65,8 +65,8 @@ class RespondentAccountPartyAlterationLoggerTest {
         verifyNoInteractions(publisher);
     }
 
-    private RespondentAccountPartyAlterationEvent captured() {
-        var event = ArgumentCaptor.forClass(RespondentAccountPartyAlterationEvent.class);
+    private RespondentAccountAlterationEvent captured() {
+        var event = ArgumentCaptor.forClass(RespondentAccountAlterationEvent.class);
         verify(publisher).publishEvent(event.capture());
         return event.getValue();
     }
