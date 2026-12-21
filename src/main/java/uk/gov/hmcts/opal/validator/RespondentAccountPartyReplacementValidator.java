@@ -27,7 +27,7 @@ public class RespondentAccountPartyReplacementValidator {
     private final CountryRepository countries;
     private final Clock clock;
 
-    /** Checks the stored identities and fields needed to compare a complete replacement safely. */
+    /** Checks replacement identities and comparison values; the Respondent association supplies classification. */
     public void validateStored(List<RespondentAccountPartyProjection> rows) {
         if (rows.isEmpty() || rows.size() > 5) {
             throw invalidStored();
@@ -36,8 +36,7 @@ public class RespondentAccountPartyReplacementValidator {
         requireStoredId(row.getRespondentAccountId());
         requireStoredId(row.getRespondentAccountPartyId());
         requireStoredReference(row.getExpectedPartyId(), row.getPartyId());
-        if (!"Respondent".equals(row.getPartyAccountType()) || Boolean.TRUE.equals(row.getOrganisation())
-            || row.getVersionNumber() == null || row.getVersionNumber() < 0
+        if (row.getVersionNumber() == null || row.getVersionNumber() < 0
             || row.getRestrictPersonalInformation() == null
             || rows.stream().anyMatch(other -> !Objects.equals(
                 row.getRespondentAccountPartyId(), other.getRespondentAccountPartyId()))) {
@@ -75,7 +74,7 @@ public class RespondentAccountPartyReplacementValidator {
             requireStoredId(alias.getAliasId());
             if (!ids.add(alias.getAliasId()) || alias.getAliasSequenceNumber() == null
                 || alias.getAliasSequenceNumber() < 1 || alias.getAliasSequenceNumber() > 5
-                || !positions.add(alias.getAliasSequenceNumber()) || alias.getAliasOrganisationName() != null) {
+                || !positions.add(alias.getAliasSequenceNumber())) {
                 throw invalidStored();
             }
             requireStoredText(alias.getAliasForenames(), alias.getAliasSurname());

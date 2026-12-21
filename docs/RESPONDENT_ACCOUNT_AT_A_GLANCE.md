@@ -36,7 +36,7 @@ nor enforcement information is stored or calculated by SQL.
 
 The controller delegates to a read-only service transaction. The Spring Data
 repository exposes only the bound native summary query, with no CRUD methods.
-Its read-only `RespondentAccountEntity` maps the existing `respondent_accounts`
+The shared `RespondentAccountEntity` maps the existing `respondent_accounts`
 root and its real primary key. The query reads `public.v_respondent_accounts_summary`
 into a typed `RespondentAccountSummaryProjection`; the view is not mapped as an
 entity with an assumed unique account ID. Explicit SQL aliases match the

@@ -1,6 +1,7 @@
 package uk.gov.hmcts.opal.repository;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -108,7 +109,7 @@ class RespondentAccountPartyWriteRepositoryIntegrationTest extends BaseIntegrati
     @Test
     @JiraStory("PO-11786")
     @JiraEpic("PO-6507")
-    void changesLinksBeforeAdvancingAndEvictingTheStaleImmutableRoot() {
+    void changesLinksAndRefreshesTheManagedAccountWithoutReleasingItsLock() {
         rollback(() -> {
             var root = accounts.findLockedById(930001L).orElseThrow();
             assertThat(root.getBusinessUnitId()).isEqualTo((short) 31003);
@@ -117,8 +118,10 @@ class RespondentAccountPartyWriteRepositoryIntegrationTest extends BaseIntegrati
                 "SELECT version_number FROM respondent_accounts WHERE respondent_account_id=930001",
                 Long.class)).isEqualTo(7);
             assertThat(accounts.advanceVersion(root, 7)).isEqualTo(8);
-            assertThat(entityManager.contains(root)).isFalse();
+            assertThat(entityManager.contains(root)).isTrue();
+            assertThat(entityManager.getLockMode(root)).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
             var saved = accounts.findById(930001L).orElseThrow();
+            assertThat(saved).isSameAs(root);
             assertThat(saved.getVersionNumber()).isEqualTo(8);
             assertThat(saved.getDebtorDetailId()).isNull();
             assertThat(saved.getThirdPartyContactId()).isNull();
@@ -144,40 +147,23 @@ class RespondentAccountPartyWriteRepositoryIntegrationTest extends BaseIntegrati
     @Test
     @JiraStory("PO-11786")
     @JiraEpic("PO-6507")
-    void checksSharedRespondentChildrenWithoutCountingApplicantNumbers() {
+    void checksSharedDebtorDetailsAndThirdPartyContacts() {
         rollback(() -> {
-            assertThat(accounts.hasOtherPartyReferences(930001L, 930011L)).isFalse();
             assertThat(accounts.hasOtherDebtorReferences(930001L, 930301L)).isFalse();
             assertThat(accounts.hasOtherThirdPartyReferences(930001L, 930401L)).isFalse();
-            jdbc.update("""
-                INSERT INTO respondent_account_parties
-                    (respondent_account_party_id,respondent_account_id,associated_account_id,association_type)
-                VALUES (930103,930002,930011,'Applicant')
-                """);
-            assertThat(accounts.hasOtherPartyReferences(930001L, 930011L)).isFalse();
-            jdbc.update("""
-                UPDATE respondent_account_parties SET associated_account_id=930011
-                WHERE respondent_account_party_id=930102
-                """);
             jdbc.update("""
                 UPDATE respondent_accounts SET debtor_detail_id=930301,third_party_contact_id=930401
                 WHERE respondent_account_id=930002
                 """);
-            assertThat(accounts.hasOtherPartyReferences(930001L, 930011L)).isTrue();
             assertThat(accounts.hasOtherDebtorReferences(930001L, 930301L)).isTrue();
             assertThat(accounts.hasOtherThirdPartyReferences(930001L, 930401L)).isTrue();
-            assertThat(accounts.findRespondentAssociations(930002L)).hasSize(1)
-                .first().satisfies(row -> {
-                    assertThat(row.getRespondentAccountPartyId()).isEqualTo(930102);
-                    assertThat(row.getPartyId()).isEqualTo(930011);
-                });
         });
     }
 
     @Test
     @JiraStory("PO-11786")
     @JiraEpic("PO-6507")
-    void detectsCreditorReferencesAcrossBusinessUnits() {
+    void detectsCreditorContactReferencesAcrossBusinessUnits() {
         rollback(() -> {
             jdbc.update("""
                 INSERT INTO business_units
@@ -186,12 +172,16 @@ class RespondentAccountPartyWriteRepositoryIntegrationTest extends BaseIntegrati
                 VALUES (31004,'P787','Different test unit','Accounting Division','MAINTENANCE',false)
                 """);
             jdbc.update("""
+                INSERT INTO parties (party_id,organisation,organisation_name,address_line_1,country_id,
+                                     restrict_personal_information,account_type)
+                VALUES (930013,true,'Test creditor','Test address',930021,false,'Minor Creditor')
+                """);
+            jdbc.update("""
                 INSERT INTO creditor_accounts
                     (creditor_account_id,business_unit_id,account_number,creditor_account_type,minor_creditor_party_id,
                      from_suspense,hold_payout,pay_by_bacs,third_party_contact_id,version_number)
-                VALUES (930701,31004,'TEST-P11786-C','MN',930011,false,false,false,930401,1)
+                VALUES (930701,31004,'TEST-P11786-C','MN',930013,false,false,false,930401,1)
                 """);
-            assertThat(accounts.hasOtherPartyReferences(930001L, 930011L)).isTrue();
             assertThat(accounts.hasOtherThirdPartyReferences(930001L, 930401L)).isTrue();
         });
     }

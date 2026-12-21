@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 import uk.gov.hmcts.opal.authorisation.MaintenanceUser;
 import uk.gov.hmcts.opal.common.logging.LogUtil;
 import uk.gov.hmcts.opal.dto.RespondentAccountPartyChanges;
-import uk.gov.hmcts.opal.event.RespondentAccountPartyAlterationEvent;
+import uk.gov.hmcts.opal.event.RespondentAccountAlterationEvent;
 import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory;
 import uk.gov.hmcts.opal.generated.model.RespondentAccountReplacePartyResponse;
 
@@ -19,7 +19,7 @@ import java.util.Map;
 /** Selects the changed personal-data owners and queues immutable metadata for after-commit publication. */
 @Component
 @RequiredArgsConstructor
-public class RespondentAccountPartyAlterationLogger {
+public class RespondentAccountAlterationLogger {
 
     private final ApplicationEventPublisher publisher;
 
@@ -27,9 +27,17 @@ public class RespondentAccountPartyAlterationLogger {
                               RespondentAccountPartyChanges changes, MaintenanceUser user, Instant occurredAt) {
         var participants = participants(previousThirdPartyContactId, response, changes);
         if (!participants.isEmpty()) {
-            publisher.publishEvent(new RespondentAccountPartyAlterationEvent(user.userId(), requestIp(user),
-                occurredAt, LogUtil.getOrCreateOpalOperationId(), participants));
+            publisher.publishEvent(new RespondentAccountAlterationEvent(user.userId(), requestIp(user),
+                occurredAt, LogUtil.getOrCreateOpalOperationId(), participants,
+                RespondentAccountAlterationEvent.Operation.AMEND_RESPONDENT_DETAILS));
         }
+    }
+
+    /** The account's case information belongs to its Respondent; linked master records are not amended. */
+    public void logCaseInformation(Long partyId, MaintenanceUser user, Instant occurredAt) {
+        publisher.publishEvent(new RespondentAccountAlterationEvent(user.userId(), requestIp(user), occurredAt,
+            LogUtil.getOrCreateOpalOperationId(), Map.of(ParticipantCategory.RESPONDENT, List.of(partyId)),
+            RespondentAccountAlterationEvent.Operation.AMEND_CASE_INFORMATION));
     }
 
     private static Map<ParticipantCategory, List<Long>> participants(Long previousThirdPartyContactId,

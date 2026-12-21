@@ -8,6 +8,7 @@
  * Date        Author    Ticket    Nature of Change
  * ----------  --------  --------  ----------------------------------------
  * 30/11/2026  tonymort  PO-11786  Initial provisional audit provider test coverage.
+ * 03/12/2026  tonymort  PO-11801  Verify case-information before-image scope.
  */
 
 \set ON_ERROR_STOP 1
@@ -67,7 +68,7 @@ VALUES (930101, 930001, 930011, 'Respondent'), (930102, 930002, 930012, 'Respond
 INSERT INTO public.aliases (alias_id, party_id, sequence_number, forenames, surname)
 VALUES (930501, 930011, 1, 'Daniel James', 'Taylor');
 
-SELECT plan(12);
+SELECT plan(13);
 
 -- -----------------------------------------------------------------------------
 -- Scenario: A provider captures exactly one current account in its session.
@@ -79,7 +80,13 @@ SELECT ok(to_regprocedure('public.p_audit_initialise(bigint,public.t_associated_
 SELECT to_regprocedure('public.p_audit_initialise(bigint,public.t_associated_record_type_enum)') IS NOT NULL
     AS provider_available \gset
 \if :provider_available
+UPDATE public.respondent_accounts SET account_comment='Please quote the case reference.',
+    remo_reference='FR/2026/00482',ca_reference='CA/2026/01842' WHERE respondent_account_id=930001;
 SELECT lives_ok($$CALL public.p_audit_initialise(930001, 'respondent_accounts')$$, 'capture first account');
+SELECT results_eq($$SELECT casefile_type::text,account_comment,remo_reference::text,ca_reference::text
+    FROM temp_respondent_account_amendment_list$$,
+    $$VALUES ('REMO In'::text,'Please quote the case reference.'::text,'FR/2026/00482'::text,'CA/2026/01842'::text)$$,
+    'before-image includes all root case-information fields');
 SELECT is((SELECT count(*)::integer FROM temp_respondent_account_amendment_list), 1, 'one before-image');
 SELECT is((SELECT respondent_account_id FROM temp_respondent_account_amendment_list), 930001::bigint,
     'before-image is scoped to the selected account');
@@ -116,7 +123,7 @@ ROLLBACK TO SAVEPOINT before_capture;
 SELECT is((SELECT respondent_account_id FROM temp_respondent_account_amendment_list), 930002::bigint,
     'caller rollback restores previous snapshot without internal commit');
 \else
-SELECT * FROM skip('provider absent before implementation', 11);
+SELECT * FROM skip('provider absent before implementation', 12);
 \endif
 SELECT * FROM finish();
 ROLLBACK;
