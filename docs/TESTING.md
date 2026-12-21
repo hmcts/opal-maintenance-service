@@ -1846,7 +1846,7 @@ Example registration for an Applicant Account Header view with no additional
 inputs. Use the allocated migration filename and keep the declaration on one line.
 
 ```sql
--- OPAL-DB-UPGRADE {"id":"applicant_accounts_header.create","candidate":"ddl/V1_81__create_v_applicant_accounts_header.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_applicant_accounts_header"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"applicant_accounts_header.current"}}
+-- OPAL-DB-UPGRADE {"id":"applicant_accounts_header.create","candidate":"ddl/V<major>_<minor>__create_v_applicant_accounts_header.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_applicant_accounts_header"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"applicant_accounts_header.current"}}
 ```
 
 #### Existing registration compatibility
