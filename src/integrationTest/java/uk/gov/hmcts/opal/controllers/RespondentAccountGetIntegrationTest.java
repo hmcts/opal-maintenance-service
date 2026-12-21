@@ -34,6 +34,7 @@ import org.springframework.test.context.jdbc.SqlConfig;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.context.request.RequestContextHolder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import uk.gov.hmcts.opal.BaseIntegrationTest;
@@ -549,6 +550,9 @@ class RespondentAccountGetIntegrationTest extends BaseIntegrationTest {
     @JiraStory("PO-11776")
     @JiraEpic("PO-6507")
     void committedReadPublishesOnlyAfterTheTransactionCommits() {
+        // Exercise a direct service call without the test framework's synthetic HTTP request.
+        var requestAttributes = RequestContextHolder.getRequestAttributes();
+        RequestContextHolder.resetRequestAttributes();
         SecurityContextHolder.getContext().setAuthentication(token());
         try {
             var transaction = new TransactionTemplate(transactionManager);
@@ -560,6 +564,7 @@ class RespondentAccountGetIntegrationTest extends BaseIntegrationTest {
             verify(logging, times(2)).personalDataAccessLogAsync(any());
         } finally {
             SecurityContextHolder.clearContext();
+            RequestContextHolder.setRequestAttributes(requestAttributes);
         }
     }
 
@@ -1018,6 +1023,26 @@ class RespondentAccountGetIntegrationTest extends BaseIntegrationTest {
             logger.detachAppender(appender);
             appender.stop();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"7\"", "W/\"7\""})
+    @JiraStory("PO-11776")
+    @JiraEpic("PO-6507")
+    void atAGlanceNotModifiedDoesNotRecordPersonalDataReturned(String etag) throws Exception {
+        mvc.perform(get(PATH, 900001L).with(authentication(token())).header("If-None-Match", etag))
+            .andExpect(status().isNotModified()).andExpect(header().string("ETag", "\"7\""))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(""));
+        verifyNoInteractions(logging);
+    }
+
+    @Test
+    @JiraStory("PO-11776")
+    @JiraEpic("PO-6507")
+    void atAGlanceHeadDoesNotRecordPersonalDataReturned() throws Exception {
+        mvc.perform(head(PATH, 900001L).with(authentication(token())))
+            .andExpect(status().isOk()).andExpect(header().string("ETag", "\"7\""));
+        verifyNoInteractions(logging);
     }
 
     @ParameterizedTest
