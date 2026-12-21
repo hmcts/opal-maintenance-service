@@ -14,6 +14,13 @@ import java.util.Optional;
 public interface RespondentAccountWriteRepository
     extends JpaRepository<RespondentAccountEntity, Long>, RespondentAccountWriteOperations {
 
+    @Query("""
+        select a.respondentAccountId as accountId, a.businessUnitId as businessUnitId,
+               a.versionNumber as versionNumber
+        from RespondentAccountEntity a where a.respondentAccountId = :id
+        """)
+    Optional<AccountNoteTargetProjection> findNoteTargetById(@Param("id") Long accountId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from RespondentAccountEntity a where a.respondentAccountId = :id")
     Optional<RespondentAccountEntity> findLockedById(@Param("id") Long accountId);
