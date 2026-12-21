@@ -25,17 +25,44 @@ public record RespondentAccountPartyReplacementDatabaseFixture(DataSource dataSo
                 SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                 WHERE n.nspname = 'public' AND p.proname IN ('p_audit_initialise', 'p_audit_finalise')
                 """, Integer.class);
+            boolean creditorViewPresent = jdbc.queryForObject(
+                "SELECT to_regclass('public.v_audit_creditor_accounts') IS NOT NULL", Boolean.class);
+            Integer ownedVersion = ownedProviderVersion();
             if (tables == 0 && procedures == 0) {
+                if (creditorViewPresent) {
+                    throw new IllegalStateException("Partial creditor audit provider must not be replaced");
+                }
                 installTelephones();
                 apply("respondent_account_audit_fixture.sql");
             } else if (tables != 2 || procedures != 2 || !compatibleSignatures()) {
                 throw new IllegalStateException("Partial or incompatible audit provider must not be replaced");
+            } else if (ownedVersion != null && ownedVersion == 2) {
+                // Only our recognised old fixture may receive the additive creditor capability.
+                if (creditorViewPresent) {
+                    throw new IllegalStateException("Old fixture does not own an existing creditor audit view");
+                }
+                apply("respondent_account_audit_fixture.sql");
+            } else if (ownedVersion != null && ownedVersion != 3) {
+                throw new IllegalStateException("Unknown owned audit provider version must not be replaced");
+            } else if (ownedVersion != null && !creditorViewPresent) {
+                throw new IllegalStateException("Owned creditor audit capability is incomplete");
             }
             requireColumns("amendments", List.of("amendment_id", "business_unit_id", "associated_record_type",
                 "associated_record_id", "amended_date", "amended_by", "field_code", "old_value", "new_value",
                 "function_code"));
             requireColumns("v_audit_respondent_accounts", List.of("respondent_account_id", "party_party_id"));
         });
+    }
+
+    private Integer ownedProviderVersion() {
+        if (jdbc.queryForObject("SELECT to_regclass('account_details_contract_fixture.audit_provider') IS NULL",
+            Boolean.class)) {
+            return null;
+        }
+        return jdbc.queryForObject("""
+            SELECT provider_version FROM account_details_contract_fixture.audit_provider
+            WHERE provider_key='PO-11786-respondent-audit'
+            """, Integer.class);
     }
 
     public void reset() {

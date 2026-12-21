@@ -27,6 +27,12 @@ public class PartyEntity {
     @Column(name = "party_id", nullable = false)
     private Long partyId;
 
+    @Column(name = "organisation")
+    private Boolean organisation;
+
+    @Column(name = "organisation_name", length = 80)
+    private String organisationName;
+
     @Column(name = "title", length = 20)
     private String title;
 

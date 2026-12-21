@@ -1,0 +1,28 @@
+{
+  "minor_creditor_details": {
+    "party_id": "957101",
+    "party_details": {
+      "organisation": false,
+      "individual_details": {
+        "title": "Ms",
+        "forenames": "Sarah Louise",
+        "surname": "Bennett"
+      },
+      "organisation_details": null
+    },
+    "address_details": {
+      "address_line_1": "24 Willow Road",
+      "address_line_2": null,
+      "address_line_3": "Worcester",
+      "address_line_4": null,
+      "address_line_5": null,
+      "postcode": "WR1 2AB",
+      "country_id": "957021"
+    },
+    "bank_account_details": {
+      "bank_account_type": "None or not applicable",
+      "uk_bank_details": null,
+      "non_uk_bank_details": null
+    }
+  }
+}
