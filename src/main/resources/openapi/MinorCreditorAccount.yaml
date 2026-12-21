@@ -144,6 +144,76 @@ paths:
             application/problem+json:
               schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
 
+  /minor-creditor-accounts/{creditorAccountId}:
+    get:
+      tags: [MinorCreditorAccount]
+      operationId: getMinorCreditorAccount
+      summary: Gets the full applicable Minor Creditor account details
+      description: >-
+        Requires Search and View Accounts in the stored owning Maintenance Business
+        Unit and release-1c-rm-account-details. Returns names, international address,
+        bank account type and stored creditor version. Nested UK or Non-UK banking
+        is included only with the independently bound RM View Creditor Bank Details
+        permission in that same Business Unit; otherwise it is omitted without
+        denying the account read. Applicant-associated MN accounts remain eligible.
+      security:
+        - MinorCreditorAccountBearerAuth: []
+      parameters:
+        - name: creditorAccountId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Minor Creditor account details
+          headers:
+            ETag:
+              description: Quoted governing creditor account version
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DetailsResponse'}
+        '400':
+          description: Invalid account identifier
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '403':
+          description: Required owning-Business-Unit account-read permission is absent
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '404':
+          description: Account not found or Feature Disabled
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '406':
+          description: Unsupported response media type
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '408':
+          description: Database read timeout
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '500':
+          description: Required stored account details could not be prepared
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '503':
+          description: Database unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+
 components:
   securitySchemes:
     MinorCreditorAccountBearerAuth:
@@ -354,3 +424,144 @@ components:
           then:
             properties:
               payment_hold: {const: false}
+
+
+    DetailsResponse:
+      type: object
+      additionalProperties: false
+      required: [creditor_account_id, version_number, minor_creditor_account_party]
+      properties:
+        creditor_account_id: {type: string, pattern: '^[1-9][0-9]*$'}
+        version_number: {type: string, pattern: '^[0-9]+$'}
+        minor_creditor_account_party: {$ref: '#/components/schemas/DetailsParty'}
+
+    DetailsParty:
+      type: object
+      additionalProperties: false
+      required:
+        - minor_creditor_party_id
+        - minor_creditor_party_type
+        - party_details
+        - address_details
+        - bank_account_details
+      properties:
+        minor_creditor_party_id: {type: string, pattern: '^[1-9][0-9]*$'}
+        minor_creditor_party_type: {type: string, enum: [Minor creditor]}
+        party_details: {$ref: '#/components/schemas/DetailsPartyDetails'}
+        address_details: {$ref: '#/components/schemas/DetailsAddress'}
+        bank_account_details: {$ref: '#/components/schemas/DetailsBankAccount'}
+
+    DetailsPartyDetails:
+      type: object
+      additionalProperties: false
+      required: [organisation]
+      properties:
+        organisation: {type: boolean}
+        individual_details:
+          $ref: '#/components/schemas/DetailsIndividual'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        organisation_details:
+          $ref: '#/components/schemas/DetailsOrganisation'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+      allOf:
+        - if:
+            properties:
+              organisation: {const: false}
+            required: [organisation]
+          then:
+            required: [individual_details]
+            not:
+              required: [organisation_details]
+        - if:
+            properties:
+              organisation: {const: true}
+            required: [organisation]
+          then:
+            required: [organisation_details]
+            not:
+              required: [individual_details]
+
+    DetailsIndividual:
+      type: object
+      additionalProperties: false
+      required: [forenames, surname]
+      properties:
+        title:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        forenames: {type: string, minLength: 1}
+        surname: {type: string, minLength: 1}
+
+    DetailsOrganisation:
+      type: object
+      additionalProperties: false
+      required: [organisation_name]
+      properties:
+        organisation_name: {type: string, minLength: 1}
+
+    DetailsAddress:
+      type: object
+      additionalProperties: false
+      required: [address_line_1, country_id, country_name]
+      properties:
+        address_line_1: {type: string, minLength: 1}
+        address_line_2:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        address_line_3:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        address_line_4:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        address_line_5:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        postcode:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        country_id: {type: string, pattern: '^[1-9][0-9]*$'}
+        country_name: {type: string, minLength: 1}
+
+    DetailsBankAccount:
+      type: object
+      additionalProperties: false
+      required: [bank_account_type]
+      description: >-
+        Type is derived from stored banking, independently of visibility. Nested
+        banking is omitted when the caller lacks bank-view access. A present
+        nested object must be complete and must match the selected type.
+      properties:
+        bank_account_type:
+          type: string
+          enum: [UK Bank, Non-UK Bank, None or not applicable]
+        uk_bank_details:
+          $ref: './CommonObjects.yaml#/components/schemas/UkBankDetails'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        non_uk_bank_details:
+          $ref: './CommonObjects.yaml#/components/schemas/NonUkBankDetails'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+      allOf:
+        - if:
+            properties:
+              bank_account_type: {const: UK Bank}
+            required: [bank_account_type]
+          then:
+            not:
+              required: [non_uk_bank_details]
+        - if:
+            properties:
+              bank_account_type: {const: Non-UK Bank}
+            required: [bank_account_type]
+          then:
+            not:
+              required: [uk_bank_details]
+        - if:
+            properties:
+              bank_account_type: {const: None or not applicable}
+            required: [bank_account_type]
+          then:
+            not:
+              anyOf:
+                - required: [uk_bank_details]
+                - required: [non_uk_bank_details]
