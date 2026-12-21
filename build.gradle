@@ -823,6 +823,9 @@ rootProject.tasks.named("processFunctionalTestResources") {
 
 rootProject.tasks.named("processIntegrationTestResources") {
   duplicatesStrategy = 'include'
+  from('src/dbUnitTest/respondent_account_audit_fixture.sql') {
+    into 'db/account-details'
+  }
 }
 
 tasks.named("bootTestRun") {

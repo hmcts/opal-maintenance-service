@@ -37,6 +37,21 @@ class RespondentAccountPartyMapperTest {
     }
 
     @Test
+    void mapsPutResponseDirectlyFromStoredRowsIncludingAssociatedRecordIds() {
+        var stored = uk.gov.hmcts.opal.support.RespondentAccountPartyReplacementFixture.stored();
+        var response = mapper.toReplacementResponse(stored.rows(), LocalDate.parse("2026-12-02"));
+        assertThat(response.getRespondentAccountId()).isEqualTo("930001");
+        assertThat(response.getVersionNumber()).isEqualTo("7");
+        assertThat(response.getDebtorDetailId()).isEqualTo("930301");
+        assertThat(response.getThirdPartyContactId()).isEqualTo("930401");
+        assertThat(response.getRespondentAccountParty().getRespondentAccountPartyId()).isEqualTo("930101");
+        var individual = response.getRespondentAccountParty().getIndividualDetails();
+        assertThat(individual.getAge()).isEqualTo("40");
+        assertThat(individual.getAliases()).singleElement().satisfies(alias ->
+            assertThat(alias.getAliasId()).isEqualTo("930501"));
+    }
+
+    @Test
     void mapsEverySavedField() {
         var response = response(Map.of());
         assertThat(JSON.<JsonNode>valueToTree(response)).isEqualTo(JSON.readTree("""

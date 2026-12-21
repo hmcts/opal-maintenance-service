@@ -71,12 +71,10 @@ problem-only Accept receives 406 before account access. Error responses retain
 Problem Details. The concrete Header mapping narrows the generated interface's
 combined success/error media-type list without changing At-a-Glance negotiation.
 
-The Header GET/HEAD route is registered in the inherited
-`RespondentAccountReadExceptionHandler`, preserving its documented 406 response.
-Negotiation can fail before controller selection, so the single advice matches
-the parsed request path and method explicitly. It retains the At-a-Glance
-correction from the parent story, shared Problem Details and fixed safe messages.
-Unlisted paths and methods delegate to the existing shared handler.
+The shared exception handler in `opal-common-lib` 0.3.42 supplies the documented
+406 response when negotiation fails, including before controller selection.
+Header uses its shared Problem Details and fixed safe messages without local
+Respondent exception advice.
 
 ## Read, access and failure boundaries
 

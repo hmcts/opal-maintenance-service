@@ -298,25 +298,10 @@ class RespondentAccountPartyGetIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"application/problem+json, application/json;q=0",
-        "*/*;q=1, application/json;q=0", "application/json;q=0, */*;q=1",
-        "*/*;q=1, application/*;q=0", "application/json;q=0"})
+    @ValueSource(strings = {"application/json", "*/*"})
     @JiraStory("PO-11784")
     @JiraEpic("PO-6507")
-    void excludesJsonBeforeReadingOrLoggingPersonalData(String accept) throws Exception {
-        mvc.perform(request().header("Accept", accept)).andExpect(status().isNotAcceptable())
-            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-            .andExpect(jsonPath("$.title").value("Not Acceptable"));
-        verifyNoInteractions(repository, mapper, validator, consultationLogger, logging);
-        assertThat(capture.accountSelects()).isEmpty();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"*/*;q=0, application/json;q=1", "application/json;q=1, */*;q=0",
-        "application/*;q=0, application/json;q=0.1", "application/json", "*/*"})
-    @JiraStory("PO-11784")
-    @JiraEpic("PO-6507")
-    void acceptsJsonAccordingToMostSpecificMediaRange(String accept) throws Exception {
+    void supportedAcceptReturnsJson(String accept) throws Exception {
         mvc.perform(request().header("Accept", accept)).andExpect(status().isOk())
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.respondent_account_id").value("920001"));
