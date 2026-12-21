@@ -9,8 +9,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
-import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent;
-import uk.gov.hmcts.opal.event.RespondentAccountPersonalDataEvent.ParticipantCategory;
+import uk.gov.hmcts.opal.event.AccountConsultationEvent;
+import uk.gov.hmcts.opal.event.AccountParticipantCategory;
 import uk.gov.hmcts.opal.logging.integration.dto.IdentifierType;
 import uk.gov.hmcts.opal.logging.integration.dto.ParticipantIdentifier;
 import uk.gov.hmcts.opal.logging.integration.dto.PersonalDataProcessingCategory;
@@ -23,12 +23,12 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 @Slf4j
-public class RespondentAccountPersonalDataLoggingListener {
+public class AccountConsultationLoggingListener {
 
     private final LoggingService loggingService;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = false)
-    public void onPersonalDataAccess(RespondentAccountPersonalDataEvent event) {
+    public void onPersonalDataAccess(AccountConsultationEvent event) {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
             if ("HEAD".equals(attributes.getRequest().getMethod())) {
                 return;
@@ -49,23 +49,27 @@ public class RespondentAccountPersonalDataLoggingListener {
         publishConsultations(event);
     }
 
-    private void publishConsultations(RespondentAccountPersonalDataEvent event) {
-        for (ParticipantCategory category : ParticipantCategory.values()) {
+    private void publishConsultations(AccountConsultationEvent event) {
+        for (AccountParticipantCategory category : AccountParticipantCategory.values()) {
             var ids = event.participantIdsByCategory().get(category);
             if (ids == null || ids.isEmpty()) {
                 continue;
             }
+
             String operation = switch (category) {
                 case RESPONDENT -> "View Account Details - Respondent";
                 case APPLICANT -> "View Account Details - Applicant";
                 case THIRD_PARTY -> "View Account Details - Third Party";
                 case EMPLOYER -> "View Account Details - Employer";
+                case MINOR_CREDITOR -> "View Account Details - Minor Creditor";
             };
+
             LiveIdentifierType identifierType = switch (category) {
-                case RESPONDENT, APPLICANT -> LiveIdentifierType.RM_PARTY_ID;
+                case RESPONDENT, APPLICANT, MINOR_CREDITOR -> LiveIdentifierType.RM_PARTY_ID;
                 case THIRD_PARTY -> LiveIdentifierType.RM_THIRD_PARTY_CONTACT_ID;
                 case EMPLOYER -> LiveIdentifierType.RM_DEBTOR_DETAIL_ID;
             };
+
             PersonalDataProcessingLogDetails details = PersonalDataProcessingLogDetails.builder()
                 .category(PersonalDataProcessingCategory.CONSULTATION)
                 .businessIdentifier(operation)

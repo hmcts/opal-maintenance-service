@@ -1,0 +1,159 @@
+openapi: 3.1.1
+
+info:
+  description: Opal Maintenance Service - Minor Creditor account reads
+  version: v0.0.1
+  title: Opal Maintenance Service
+
+paths:
+  /minor-creditor-accounts/{creditorAccountId}/header-summary:
+    get:
+      tags: [MinorCreditorAccount]
+      operationId: getMinorCreditorAccountHeaderSummary
+      summary: Gets the Minor Creditor account Header Summary
+      description: >-
+        Requires Search and View Accounts in the owning Business Unit and the
+        release-1c-rm-account-details feature flag. Includes the governing creditor
+        version in the body and quoted ETag. MN accounts remain eligible when
+        they also have an Applicant association. Awaiting payout sums only this
+        account's unprocessed payments, across all dates, with zero for none.
+      security:
+        - MinorCreditorAccountBearerAuth: []
+      parameters:
+        - name: creditorAccountId
+          in: path
+          required: true
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: Minor Creditor account Header Summary
+          headers:
+            ETag:
+              description: Quoted governing creditor account version
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HeaderResponse'}
+        '400':
+          description: Invalid account identifier
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '401':
+          description: Missing or invalid authentication
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '403':
+          description: Required owning-Business-Unit permission is absent
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '404':
+          description: Account not found or Feature Disabled
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '406':
+          description: Unsupported response media type
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '408':
+          description: Database read timeout
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '500':
+          description: Response preparation failed or Header rows are ambiguous
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+        '503':
+          description: Database unavailable
+          content:
+            application/problem+json:
+              schema: {$ref: './common.yaml#/components/schemas/ProblemDetail'}
+
+components:
+  securitySchemes:
+    MinorCreditorAccountBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    HeaderResponse:
+      type: object
+      additionalProperties: false
+      required: [creditor_account_id, account_number, account_type, business_unit,
+                 version_number, party_details, awaiting_payout, payment_hold]
+      properties:
+        creditor_account_id: {type: string, pattern: '^[1-9][0-9]*$'}
+        account_number: {type: string}
+        account_type: {type: string, const: Minor creditor}
+        business_unit: {$ref: '#/components/schemas/HeaderBusinessUnit'}
+        version_number:
+          type: string
+          pattern: '^[0-9]+$'
+          description: Governing creditor account version, also returned as the quoted ETag.
+        party_details: {$ref: '#/components/schemas/HeaderPartyDetails'}
+        awaiting_payout: {type: number, minimum: 0, multipleOf: 0.01}
+        payment_hold: {type: boolean}
+
+    HeaderBusinessUnit:
+      type: object
+      additionalProperties: false
+      required: [business_unit_id, business_unit_code, business_unit_name]
+      properties:
+        business_unit_id: {type: integer, format: int16}
+        business_unit_code: {type: string}
+        business_unit_name: {type: string}
+
+    HeaderPartyDetails:
+      type: object
+      additionalProperties: false
+      required: [party_id, organisation]
+      properties:
+        party_id: {type: string, pattern: '^[1-9][0-9]*$'}
+        organisation: {type: boolean}
+        individual_details:
+          $ref: '#/components/schemas/HeaderIndividualDetails'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        organisation_details:
+          $ref: '#/components/schemas/HeaderOrganisationDetails'
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+      allOf:
+        - if:
+            properties:
+              organisation: {const: false}
+            required: [organisation]
+          then:
+            required: [individual_details]
+            not:
+              required: [organisation_details]
+        - if:
+            properties:
+              organisation: {const: true}
+            required: [organisation]
+          then:
+            required: [organisation_details]
+            not:
+              required: [individual_details]
+
+    HeaderIndividualDetails:
+      type: object
+      additionalProperties: false
+      required: [forenames, surname]
+      properties:
+        title:
+          type: string
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
+        forenames: {type: string}
+        surname: {type: string}
+
+    HeaderOrganisationDetails:
+      type: object
+      additionalProperties: false
+      required: [organisation_name]
+      properties:
+        organisation_name: {type: string}
