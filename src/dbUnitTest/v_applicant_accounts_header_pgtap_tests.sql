@@ -8,7 +8,7 @@
  * ----------  --------------------  --------  ---------------------------------
  * 16/12/2026  Senna Semakula-Buuza  PO-11806  Verify the Applicant header view.
  */
--- OPAL-DB-UPGRADE {"id":"applicant_accounts_header.create","candidate":"ddl/V1_84__create_v_applicant_accounts_header.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_applicant_accounts_header"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"applicant_accounts_header.current"}}
+-- OPAL-DB-UPGRADE {"id":"applicant_accounts_header.create","candidate":"ddl/V1_85__create_v_applicant_accounts_header.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_applicant_accounts_header"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"applicant_accounts_header.current"}}
 \set ON_ERROR_STOP 1
 \if :{?opal_assertion_group}
 \else

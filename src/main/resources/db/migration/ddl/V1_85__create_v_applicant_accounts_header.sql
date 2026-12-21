@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_84__create_v_applicant_accounts_header.sql
+ * MODULE      : V1_85__create_v_applicant_accounts_header.sql
  * DESCRIPTION : Expose published RM Applicant headers and eligible awaiting payout.
  * CHANGE HISTORY:
  * Date        Author                Ticket    Nature of Change
