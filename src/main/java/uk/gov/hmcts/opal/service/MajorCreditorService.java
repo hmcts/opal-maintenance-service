@@ -1,5 +1,8 @@
 package uk.gov.hmcts.opal.service;
 
+import static uk.gov.hmcts.opal.entity.CreditorAccountType.MJ;
+
+import java.util.HashSet;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -30,9 +33,15 @@ public class MajorCreditorService {
         @Nullable Boolean centralAuthority,
         @Nullable Boolean active
     ) {
-        List<MajorCreditorReferenceDataItem> refData = repository
-            .findMajorCreditors(businessUnitId, centralAuthority, active)
-            .stream()
+        var rows = repository.findMajorCreditors(businessUnitId, centralAuthority, active, MJ);
+        var referenceIds = new HashSet<Long>();
+        for (var row : rows) {
+            if (!referenceIds.add(row.majorCreditor().getMajorCreditorId())) {
+                throw new IllegalStateException("Multiple accounts linked to a Major Creditor");
+            }
+        }
+
+        List<MajorCreditorReferenceDataItem> refData = rows.stream()
             .map(mapper::toReferenceDataItem)
             .toList();
 

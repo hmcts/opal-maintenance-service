@@ -18,6 +18,20 @@ class MajorCreditorsStepDefTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
+    void requiresNullablePositiveAccountId() throws IOException {
+        ObjectNode body = validBody();
+        ObjectNode item = (ObjectNode) body.withArray("refData").get(0);
+        item.remove("creditor_account_id");
+        assertInvalid(body);
+        item.put("creditor_account_id", 0);
+        assertInvalid(body);
+        item.put("creditor_account_id", "123");
+        assertInvalid(body);
+        item.put("creditor_account_id", 5000000201L);
+        assertDoesNotThrow(() -> MajorCreditorsStepDef.assertActiveResponse(body.toString()));
+    }
+
+    @Test
     void acceptsSeededCreditor() {
         assertDoesNotThrow(() -> MajorCreditorsStepDef.assertActiveResponse(validBody().toString()));
     }
@@ -213,7 +227,7 @@ class MajorCreditorsStepDefTest {
     private ObjectNode validBody() throws IOException {
         return (ObjectNode) MAPPER.readTree("""
             {"count":1,"refData":[
-              {"major_creditor_id":101,"business_unit_id":44,"major_creditor_code":"T901",
+              {"major_creditor_id":101,"creditor_account_id":null,"business_unit_id":44,"major_creditor_code":"T901",
                "name":"Functional Test Major Creditor","address_line_1":"1 Synthetic Test Street",
                "address_line_2":"Synthetic Test Town",
                "address_line_3":"Synthetic Test District","address_line_4":"Synthetic Test Region",

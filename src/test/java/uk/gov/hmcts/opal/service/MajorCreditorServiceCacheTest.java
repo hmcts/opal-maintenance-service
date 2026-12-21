@@ -5,6 +5,7 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static uk.gov.hmcts.opal.entity.CreditorAccountType.MJ;
 
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,12 +38,12 @@ class MajorCreditorServiceCacheTest {
     void clearCacheAndMocks() {
         cacheManager.getCache("majorCreditorReferenceDataCache").clear();
         clearInvocations(repository);
-        when(repository.findMajorCreditors((short) 77, null, null)).thenReturn(List.of());
-        when(repository.findMajorCreditors((short) 78, null, null)).thenReturn(List.of());
-        when(repository.findMajorCreditors((short) 77, false, null)).thenReturn(List.of());
-        when(repository.findMajorCreditors((short) 77, true, null)).thenReturn(List.of());
-        when(repository.findMajorCreditors((short) 77, null, false)).thenReturn(List.of());
-        when(repository.findMajorCreditors((short) 77, null, true)).thenReturn(List.of());
+        when(repository.findMajorCreditors((short) 77, null, null, MJ)).thenReturn(List.of());
+        when(repository.findMajorCreditors((short) 78, null, null, MJ)).thenReturn(List.of());
+        when(repository.findMajorCreditors((short) 77, false, null, MJ)).thenReturn(List.of());
+        when(repository.findMajorCreditors((short) 77, true, null, MJ)).thenReturn(List.of());
+        when(repository.findMajorCreditors((short) 77, null, false, MJ)).thenReturn(List.of());
+        when(repository.findMajorCreditors((short) 77, null, true, MJ)).thenReturn(List.of());
     }
 
     @Test
@@ -51,7 +52,7 @@ class MajorCreditorServiceCacheTest {
         var second = service.getMajorCreditors((short) 77, null, null);
 
         assertThat(second).isSameAs(first);
-        verify(repository).findMajorCreditors((short) 77, null, null);
+        verify(repository).findMajorCreditors((short) 77, null, null, MJ);
     }
 
     @Test
@@ -63,12 +64,12 @@ class MajorCreditorServiceCacheTest {
         service.getMajorCreditors((short) 77, null, false);
         service.getMajorCreditors((short) 77, null, true);
 
-        verify(repository).findMajorCreditors((short) 77, null, null);
-        verify(repository).findMajorCreditors((short) 78, null, null);
-        verify(repository).findMajorCreditors((short) 77, false, null);
-        verify(repository).findMajorCreditors((short) 77, true, null);
-        verify(repository).findMajorCreditors((short) 77, null, false);
-        verify(repository).findMajorCreditors((short) 77, null, true);
+        verify(repository).findMajorCreditors((short) 77, null, null, MJ);
+        verify(repository).findMajorCreditors((short) 78, null, null, MJ);
+        verify(repository).findMajorCreditors((short) 77, false, null, MJ);
+        verify(repository).findMajorCreditors((short) 77, true, null, MJ);
+        verify(repository).findMajorCreditors((short) 77, null, false, MJ);
+        verify(repository).findMajorCreditors((short) 77, null, true, MJ);
     }
 
     @Configuration
