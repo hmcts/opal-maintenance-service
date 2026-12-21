@@ -11,7 +11,7 @@
  * 17/12/2026  Senna Semakula-Buuza  PO-11809      Initial pgTAP test suite.
  */
 
--- OPAL-DB-UPGRADE {"id":"applicant_accounts_summary.create","candidate":"ddl/V1_84__create_v_applicant_accounts_summary.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_applicant_accounts_summary"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"applicant_accounts_summary.current"}}
+-- OPAL-DB-UPGRADE {"id":"applicant_accounts_summary.create","candidate":"ddl/V1_85__create_v_applicant_accounts_summary.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_applicant_accounts_summary"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"applicant_accounts_summary.current"}}
 \set ON_ERROR_STOP 1
 
 \if :{?opal_assertion_group}

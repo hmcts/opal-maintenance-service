@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_84__create_v_applicant_accounts_summary.sql
+ * MODULE      : V1_85__create_v_applicant_accounts_summary.sql
  * DESCRIPTION : Expose the Applicant summary and the linked Respondent.
  *
  * CHANGE HISTORY:
