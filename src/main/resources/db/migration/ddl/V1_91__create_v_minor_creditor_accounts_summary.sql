@@ -56,27 +56,3 @@ LEFT JOIN public.parties                     rp
     WHERE ca.creditor_account_type = 'MN';
 
 COMMENT ON VIEW public.v_minor_creditor_accounts_summary IS 'Minor Creditor summary per distinct order-term account pair and Respondent association, retaining missing links.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.creditor_account_id          IS 'Minor Creditor account identifier.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.party_id                     IS 'Minor Creditor party identifier, null if absent.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.account_number               IS 'Stored Minor Creditor account number.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.version_number               IS 'Stored creditor version, null when unset.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.pay_by_bacs                  IS 'Stored BACS payment flag for the caller.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.organisation                 IS 'Stored organisation indicator, which may be null.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.organisation_name            IS 'Minor Creditor organisation name.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.title                        IS 'Minor Creditor title.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.forenames                    IS 'Minor Creditor forenames.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.surname                      IS 'Minor Creditor surname.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.address_line_1               IS 'Minor Creditor address line 1.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.address_line_2               IS 'Minor Creditor address line 2.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.address_line_3               IS 'Minor Creditor address line 3.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.address_line_4               IS 'Minor Creditor address line 4.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.address_line_5               IS 'Minor Creditor address line 5.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.postcode                     IS 'Optional Minor Creditor postcode.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.country_id                   IS 'Minor Creditor address country identifier.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.respondent_account_id        IS 'Related Respondent account identifier, null without order terms.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.respondent_account_number    IS 'Related Respondent account number.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.respondent_account_party_id  IS 'Respondent association identifier, null if absent.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.respondent_party_id          IS 'Linked Respondent party identifier, null if unresolved.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.respondent_title             IS 'Linked Respondent title.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.respondent_forenames         IS 'Linked Respondent forenames.';
-COMMENT ON COLUMN public.v_minor_creditor_accounts_summary.respondent_surname           IS 'Linked Respondent surname.';
