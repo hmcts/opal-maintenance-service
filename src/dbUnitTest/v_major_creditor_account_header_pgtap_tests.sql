@@ -10,6 +10,7 @@
  * Date        Author            Ticket        Nature of Change
  * ----------  ----------------  ------------  ----------------------------------------
  * 21/12/2026  Kamil Abdulsalam  PO-11813      Create the owning view test suite.
+ * 22/12/2026  Kamil Abdulsalam  PO-11813      Verify view and column comments.
  */
 
 -- OPAL-DB-UPGRADE {"id":"major_creditor_account_header.create","candidate":"ddl/V1_90__create_v_major_creditor_account_header.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_major_creditor_account_header"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"major_creditor_account_header.current"}}
@@ -19,7 +20,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap;
 SET LOCAL search_path = public, pg_catalog;
 SET LOCAL TIME ZONE 'UTC';
-SELECT plan(9);
+SELECT plan(11);
 
 -- -----------------------------------------------------------------------------
 -- Scenario: The header is available to its reader.
@@ -27,6 +28,21 @@ SELECT plan(9);
 -- Expected: An ordinary view exists in public.
 -- -----------------------------------------------------------------------------
 SELECT has_view('public', 'v_major_creditor_account_header', 'Major Creditor header view exists');
+
+-- -----------------------------------------------------------------------------
+-- Scenario: Database readers can look up the purpose of the view and its columns.
+-- Setup: Read the comments stored in the PostgreSQL catalogue.
+-- Expected: The view and every projected column have a non-blank comment.
+-- -----------------------------------------------------------------------------
+SELECT ok(NULLIF(btrim(obj_description('public.v_major_creditor_account_header'::regclass, 'pg_class')), '') IS NOT NULL,
+          'the header view has a comment');
+SELECT is_empty(
+    $$SELECT attname
+        FROM pg_attribute
+       WHERE attrelid = 'public.v_major_creditor_account_header'::regclass
+         AND attnum > 0 AND NOT attisdropped
+         AND NULLIF(btrim(col_description(attrelid, attnum)), '') IS NULL$$,
+    'every header column has a comment');
 
 -- -----------------------------------------------------------------------------
 -- Scenario: The API can map the complete header projection.
