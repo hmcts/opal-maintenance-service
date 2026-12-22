@@ -10,7 +10,6 @@
  * Date        Author            Ticket        Nature of Change
  * ----------  ----------------  ------------  ----------------------------------------
  * 21/12/2026  Kamil Abdulsalam  PO-11813      Create the Major Creditor account header view.
- * 22/12/2026  Kamil Abdulsalam  PO-11813      Document the view and its ten columns.
  */
 
 CREATE VIEW public.v_major_creditor_account_header AS

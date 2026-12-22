@@ -10,7 +10,6 @@
  * Date        Author            Ticket        Nature of Change
  * ----------  ----------------  ------------  ----------------------------------------
  * 21/12/2026  Kamil Abdulsalam  PO-11813      Create the owning view test suite.
- * 22/12/2026  Kamil Abdulsalam  PO-11813      Verify view and column comments.
  */
 
 -- OPAL-DB-UPGRADE {"id":"major_creditor_account_header.create","candidate":"ddl/V1_90__create_v_major_creditor_account_header.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_major_creditor_account_header"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"major_creditor_account_header.current"}}
