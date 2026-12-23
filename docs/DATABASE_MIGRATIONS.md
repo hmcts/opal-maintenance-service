@@ -217,6 +217,11 @@ Every Flyway migration that creates a persistent table must include, in the same
 
 ## SQL readability
 
+Write new SQL comments in plain English. Use short, direct sentences. Name the
+thing being checked or changed and explain why it matters. Avoid jargon where
+everyday words are clearer. Preserve any wording specified by the source
+design.
+
 In `CREATE TABLE` definitions, use spaces to align column names, data types,
 and `NOT NULL` clauses across the column block. For example, these column
 definitions are an excerpt, not a complete table definition:
@@ -329,6 +334,9 @@ them to both functions and procedures; do not reformat applied migrations.
 - Keep consecutive outer `END IF;` statements together. A single blank line
   after an inner block's `END IF;` can distinguish that completed sub-block
   from the remaining outer closures; do not space out every closing statement.
+- In a `DECLARE` block, use spaces to align variable names and type declarations.
+  Use a single space on each side of `:=` when assigning an initial value. Group
+  related declarations together and separate groups with one blank line.
 - Put one blank line between declarations and the routine's main `BEGIN`,
   before an `EXCEPTION` handler, and after `GET STACKED DIAGNOSTICS` before
   composing or processing the captured error details.
