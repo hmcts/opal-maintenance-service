@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_87__create_v_respondent_accounts_summary.sql
+ * MODULE      : V1_90__create_v_respondent_accounts_summary.sql
  * DESCRIPTION : Project Respondent At a Glance details and linked case authorities.
  *
  * CHANGE HISTORY:

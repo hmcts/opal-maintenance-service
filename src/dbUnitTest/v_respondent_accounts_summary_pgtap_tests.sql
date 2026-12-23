@@ -9,7 +9,7 @@
  * ----------  ----------------  ------------  ----------------------------------------
  * 17/12/2026  Kamil Abdulsalam  PO-11818      Add the owning pgTAP suite.
  */
--- OPAL-DB-UPGRADE {"id":"respondent_accounts_summary.create","candidate":"ddl/V1_87__create_v_respondent_accounts_summary.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_respondent_accounts_summary"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"respondent_accounts_summary.current"}}
+-- OPAL-DB-UPGRADE {"id":"respondent_accounts_summary.create","candidate":"ddl/V1_90__create_v_respondent_accounts_summary.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_respondent_accounts_summary"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"respondent_accounts_summary.current"}}
 
 \set ON_ERROR_STOP on
 BEGIN;
