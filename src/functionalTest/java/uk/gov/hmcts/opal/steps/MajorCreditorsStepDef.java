@@ -112,8 +112,12 @@ public class MajorCreditorsStepDef extends BaseStepDef {
         Set<String> codes = new HashSet<>();
         for (JsonNode creditor : creditors) {
             assertPositiveIdentifier(creditor, "major_creditor_id");
-            if (!creditor.path("creditor_account_id").isNull()) {
+            JsonNode accountNumber = creditor.path("account_number");
+            if (creditor.path("creditor_account_id").isNull()) {
+                assertTrue(accountNumber.isNull(), "Expected a null account number for an unlinked creditor");
+            } else {
                 assertPositiveIdentifier(creditor, "creditor_account_id");
+                assertTrue(accountNumber.isTextual(), "Expected a linked creditor account number as text");
             }
             assertTrue(ids.add(creditor.path("major_creditor_id").longValue()), "Duplicate creditor identifier");
             JsonNode unit = creditor.path("business_unit_id");

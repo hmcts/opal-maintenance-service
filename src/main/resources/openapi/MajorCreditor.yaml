@@ -102,6 +102,7 @@ components:
       required:
         - major_creditor_id
         - creditor_account_id
+        - account_number
         - business_unit_id
         - major_creditor_code
         - name
@@ -132,6 +133,14 @@ components:
             Identifier of the uniquely linked live MJ account in the owning Business Unit.
             Null when no account exists. An ambiguous link must never select an arbitrary account.
             DB Mapping - creditor_accounts.creditor_account_id
+        account_number:
+          type: [string, 'null']
+          maxLength: 20
+          x-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)'
+          description: >-
+            Account number of the same MJ account as creditor_account_id, preserving leading zeros.
+            Both fields are null when no account is linked in the owning Business Unit.
+            DB Mapping - creditor_accounts.account_number
         business_unit_id:
           type: integer
           format: int16

@@ -33,8 +33,10 @@ class MajorCreditorMapperTest {
             .centralAuthority(false)
             .build();
 
-        var item = mapper.toReferenceDataItem(new MajorCreditorWithAccount(entity, 101L, "France", 5000000201L));
+        var item = mapper.toReferenceDataItem(new MajorCreditorWithAccount(
+                entity, 101L, "France", 5000000201L, "00201A"));
         assertThat(item.getCreditorAccountId()).isEqualTo(JsonNullable.of(5000000201L));
+        assertThat(item.getAccountNumber()).isEqualTo(JsonNullable.of("00201A"));
 
         assertThat(item.getMajorCreditorId()).isEqualTo(901L);
         assertThat(item.getBusinessUnitId()).isEqualTo((short) 77);
@@ -66,8 +68,9 @@ class MajorCreditorMapperTest {
             .centralAuthority(true)
             .build();
 
-        var item = mapper.toReferenceDataItem(new MajorCreditorWithAccount(entity, null, null, null));
+        var item = mapper.toReferenceDataItem(new MajorCreditorWithAccount(entity, null, null, null, null));
         assertThat(item.getCreditorAccountId()).isEqualTo(JsonNullable.of(null));
+        assertThat(item.getAccountNumber()).isEqualTo(JsonNullable.of(null));
 
         assertThat(item.getAddressLine2()).isEqualTo(JsonNullable.of(null));
         assertThat(item.getAddressLine3()).isEqualTo(JsonNullable.of(null));

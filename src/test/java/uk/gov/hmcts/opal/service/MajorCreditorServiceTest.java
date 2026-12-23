@@ -45,7 +45,7 @@ class MajorCreditorServiceTest {
         @Nullable Boolean active
     ) {
         MajorCreditorEntity entity = MajorCreditorEntity.builder().majorCreditorId(901L).build();
-        var row = new MajorCreditorWithAccount(entity, null, null, 5000000201L);
+        var row = new MajorCreditorWithAccount(entity, null, null, 5000000201L, "00201A");
         MajorCreditorReferenceDataItem item = MajorCreditorReferenceDataItem.builder()
             .majorCreditorId(901L)
             .build();
@@ -76,8 +76,8 @@ class MajorCreditorServiceTest {
     void rejectsMultipleAccountsForOneReferenceBeforeMapping() {
         var entity = MajorCreditorEntity.builder().majorCreditorId(901L).build();
         when(repository.findMajorCreditors((short) 44, null, null, MJ)).thenReturn(List.of(
-            new MajorCreditorWithAccount(entity, null, null, 5000000201L),
-            new MajorCreditorWithAccount(entity, null, null, 5000000202L)));
+            new MajorCreditorWithAccount(entity, null, null, 5000000201L, "00201A"),
+            new MajorCreditorWithAccount(entity, null, null, 5000000202L, "00202A")));
 
         assertThatIllegalStateException().isThrownBy(() -> service.getMajorCreditors((short) 44, null, null));
         verifyNoInteractions(mapper);

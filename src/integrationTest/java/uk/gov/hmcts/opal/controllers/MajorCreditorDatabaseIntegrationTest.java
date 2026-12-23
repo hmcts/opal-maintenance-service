@@ -112,7 +112,7 @@ class MajorCreditorDatabaseIntegrationTest extends BaseIntegrationTest {
         for (JsonNode item : response.path("refData")) {
             ids.add(item.path("major_creditor_id").longValue());
             assertThat(item.path("business_unit_id").intValue()).isEqualTo(31001);
-            assertThat(item.size()).isEqualTo(17);
+            assertThat(item.size()).isEqualTo(18);
         }
         assertThat(ids).containsExactlyElementsOf(expectedIds);
     }
@@ -127,6 +127,7 @@ class MajorCreditorDatabaseIntegrationTest extends BaseIntegrationTest {
             {
               "major_creditor_id": 5000000001,
               "creditor_account_id": null,
+              "account_number": null,
               "business_unit_id": 31001,
               "major_creditor_code": "T001",
               "name": "Alpha Shared",
@@ -228,7 +229,9 @@ class MajorCreditorDatabaseIntegrationTest extends BaseIntegrationTest {
         JsonNode items = performRequest(31001, true, true).path("refData");
         assertThat(items.size()).isEqualTo(2);
         assertThat(items.get(0).path("creditor_account_id").longValue()).isEqualTo(5000000201L);
+        assertThat(items.get(0).path("account_number").textValue()).isEqualTo("TEST5000000201");
         assertThat(items.get(1).path("creditor_account_id").isNull()).isTrue();
+        assertThat(items.get(1).path("account_number").isNull()).isTrue();
     }
 
     @Test

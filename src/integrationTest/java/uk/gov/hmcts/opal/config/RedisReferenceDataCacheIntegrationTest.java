@@ -172,7 +172,7 @@ class RedisReferenceDataCacheIntegrationTest extends BaseIntegrationTest {
             .centralAuthority(false)
             .build();
         when(majorCreditorRepository.findMajorCreditors((short) 77, null, true, MJ))
-            .thenReturn(List.of(new MajorCreditorWithAccount(creditor, 101L, "France", 5000000201L)));
+            .thenReturn(List.of(new MajorCreditorWithAccount(creditor, 101L, "France", 5000000201L, "00201A")));
 
         final var first = majorCreditorService.getMajorCreditors((short) 77, null, true);
         verify(majorCreditorRepository).findMajorCreditors((short) 77, null, true, MJ);
@@ -196,8 +196,8 @@ class RedisReferenceDataCacheIntegrationTest extends BaseIntegrationTest {
     @JiraEpic("PO-6508")
     void refreshesOnlyEvictedMajorCreditorKey() {
         var creditor = MajorCreditorEntity.builder().majorCreditorId(901L).businessUnitId((short) 77).build();
-        var unlinked = new MajorCreditorWithAccount(creditor, null, null, null);
-        var linked = new MajorCreditorWithAccount(creditor, null, null, 8000000001L);
+        var unlinked = new MajorCreditorWithAccount(creditor, null, null, null, null);
+        var linked = new MajorCreditorWithAccount(creditor, null, null, 8000000001L, "00001A");
         when(majorCreditorRepository.findMajorCreditors((short) 77, null, true, MJ))
             .thenReturn(List.of(unlinked)).thenReturn(List.of(linked));
         when(majorCreditorRepository.findMajorCreditors((short) 77, false, true, MJ))
@@ -212,6 +212,7 @@ class RedisReferenceDataCacheIntegrationTest extends BaseIntegrationTest {
 
         cacheManager.getCache("majorCreditorReferenceDataCache").evict("77_noFilter_true");
         var refreshed = majorCreditorService.getMajorCreditors((short) 77, null, true);
+        assertThat(refreshed.getRefData().getFirst().getAccountNumber()).isEqualTo(JsonNullable.of("00001A"));
         assertThat(refreshed.getRefData().getFirst().getCreditorAccountId()).isEqualTo(JsonNullable.of(8000000001L));
         clearInvocations(majorCreditorRepository);
         assertThat(majorCreditorService.getMajorCreditors((short) 77, null, true)).isEqualTo(refreshed);
@@ -226,7 +227,7 @@ class RedisReferenceDataCacheIntegrationTest extends BaseIntegrationTest {
     void evictsLegacyPayloadBeforeServingRequiredNullableAccountId() throws Exception {
         var creditor = MajorCreditorEntity.builder().majorCreditorId(901L).businessUnitId((short) 77).build();
         when(majorCreditorRepository.findMajorCreditors((short) 77, null, true, MJ))
-            .thenReturn(List.of(new MajorCreditorWithAccount(creditor, null, null, null)));
+            .thenReturn(List.of(new MajorCreditorWithAccount(creditor, null, null, null, null)));
         majorCreditorService.getMajorCreditors((short) 77, null, true);
         clearInvocations(majorCreditorRepository);
 
@@ -234,11 +235,13 @@ class RedisReferenceDataCacheIntegrationTest extends BaseIntegrationTest {
         var payload = json.readTree(redisTemplate.opsForValue().get(MAJOR_CREDITOR_KEY));
         var item = (ObjectNode) payload.findParent("major_creditor_id");
         assertThat(item.remove("creditor_account_id")).isNotNull();
+        assertThat(item.remove("account_number")).isNotNull();
         redisTemplate.opsForValue().set(MAJOR_CREDITOR_KEY, json.writeValueAsString(payload), Duration.ofHours(8));
 
         // Old writers must be drained before the rollout refresh. Undefined is not an explicit JSON null.
         var legacy = majorCreditorService.getMajorCreditors((short) 77, null, true);
         assertThat(legacy.getRefData().getFirst().getCreditorAccountId()).isEqualTo(JsonNullable.undefined());
+        assertThat(legacy.getRefData().getFirst().getAccountNumber()).isEqualTo(JsonNullable.undefined());
         verifyNoInteractions(majorCreditorRepository);
         cacheManager.getCache("majorCreditorReferenceDataCache").evict("77_noFilter_true");
 
@@ -246,7 +249,9 @@ class RedisReferenceDataCacheIntegrationTest extends BaseIntegrationTest {
             String body = mockMvc.perform(get("/major-creditors").param("business_unit_id", "77")
                     .param("active", "true").with(user("test-user")))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-            assertThat(json.readTree(body).path("refData").get(0).path("creditor_account_id").isNull()).isTrue();
+            var reference = json.readTree(body).path("refData").get(0);
+            assertThat(reference.path("creditor_account_id").isNull()).isTrue();
+            assertThat(reference.path("account_number").isNull()).isTrue();
         }
         verify(majorCreditorRepository).findMajorCreditors((short) 77, null, true, MJ);
     }

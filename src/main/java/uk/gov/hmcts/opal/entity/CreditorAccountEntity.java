@@ -20,6 +20,9 @@ public class CreditorAccountEntity {
     @Column(name = "creditor_account_id")
     private Long creditorAccountId;
 
+    @Column(name = "account_number", nullable = false, length = 20)
+    private String accountNumber;
+
     @Column(name = "major_creditor_id")
     private @Nullable Long majorCreditorId;
 

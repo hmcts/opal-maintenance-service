@@ -7,6 +7,7 @@ public record MajorCreditorWithAccount(
     MajorCreditorEntity majorCreditor,
     @Nullable Long countryId,
     @Nullable String countryName,
-    @Nullable Long creditorAccountId
+    @Nullable Long creditorAccountId,
+    @Nullable String accountNumber
 ) {
 }

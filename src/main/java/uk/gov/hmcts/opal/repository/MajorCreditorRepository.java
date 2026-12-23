@@ -17,7 +17,7 @@ public interface MajorCreditorRepository extends JpaRepository<MajorCreditorEnti
 
     @Query("""
         SELECT new uk.gov.hmcts.opal.repository.MajorCreditorWithAccount(
-            majorCreditor, country.countryId, country.countryName, account.creditorAccountId)
+            majorCreditor, country.countryId, country.countryName, account.creditorAccountId, account.accountNumber)
         FROM MajorCreditorEntity majorCreditor
         LEFT JOIN majorCreditor.country country
         LEFT JOIN CreditorAccountEntity account
