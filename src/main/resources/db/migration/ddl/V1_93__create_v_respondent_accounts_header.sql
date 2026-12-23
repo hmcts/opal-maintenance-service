@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_86__create_v_respondent_accounts_header.sql
+ * MODULE      : V1_93__create_v_respondent_accounts_header.sql
  *
  * DESCRIPTION : Expose Respondent header identity and stored financial values.
  *
