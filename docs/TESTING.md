@@ -1871,8 +1871,7 @@ already performed by the shared runner.
 Do not assert catalogue properties that the view contract does not define,
 such as view or column comments, owner, `SELECT` grants, `PUBLIC` access or
 `security_invoker`. Keep any `COMMENT ON` statements in the migration, where
-reviewers read them. Do not print `EXPLAIN` output from the suite. If a change
-needs query-plan evidence, record a representative plan in the pull request.
+reviewers read them.
 
 Example registration for an Applicant Account Header view with no additional
 inputs. Use the allocated migration filename and keep the declaration on one line.
