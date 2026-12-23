@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_90__create_v_minor_creditor_account_header.sql
+ * MODULE      : V1_91__create_v_minor_creditor_account_header.sql
  * DESCRIPTION : Expose the RM Minor Creditor header and its current awaiting payout.
  *
  * CHANGE HISTORY:
