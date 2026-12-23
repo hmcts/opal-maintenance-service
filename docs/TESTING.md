@@ -1868,6 +1868,12 @@ the expected number of rows and missing optional data leaves the account
 visible. Check calculated values where applicable. Avoid duplicating checks
 already performed by the shared runner.
 
+Do not assert catalogue properties that the view contract does not define,
+such as view or column comments, owner, `SELECT` grants, `PUBLIC` access or
+`security_invoker`. Keep any `COMMENT ON` statements in the migration, where
+reviewers read them. Do not print `EXPLAIN` output from the suite. If a change
+needs query-plan evidence, record a representative plan in the pull request.
+
 Example registration for an Applicant Account Header view with no additional
 inputs. Use the allocated migration filename and keep the declaration on one line.
 
@@ -1973,6 +1979,8 @@ For a new suite, the initial entry describes its introduction (for example,
 `Initial pgTAP test suite.`) and uses the evidenced creation date. Later entries
 describe the test coverage added or changed for the relevant table or routine;
 an existing suite receives an update entry, not a new initial-suite entry.
+Record one entry per ticket. Review fixes made before the suite merges update
+that ticket's entry; they do not add entries.
 
 When an existing suite lacks a header, recover its initial entry and relevant
 subsequent coverage changes from verified Git or ticket evidence, then append
