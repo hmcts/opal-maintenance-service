@@ -1979,8 +1979,8 @@ For a new suite, the initial entry describes its introduction (for example,
 `Initial pgTAP test suite.`) and uses the evidenced creation date. Later entries
 describe the test coverage added or changed for the relevant table or routine;
 an existing suite receives an update entry, not a new initial-suite entry.
-Record one entry per ticket. Review fixes made before the suite merges update
-that ticket's entry; they do not add entries.
+Review fixes made before the suite merges update that ticket's entry rather
+than adding another.
 
 When an existing suite lacks a header, recover its initial entry and relevant
 subsequent coverage changes from verified Git or ticket evidence, then append
