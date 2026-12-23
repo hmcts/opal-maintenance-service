@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_87__create_v_audit_creditor_accounts.sql
+ * MODULE      : V1_92__create_v_audit_creditor_accounts.sql
  *
  * DESCRIPTION : Expose current Applicant and Minor Creditor audit values.
  *

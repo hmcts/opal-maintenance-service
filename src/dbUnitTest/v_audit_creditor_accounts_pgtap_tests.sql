@@ -12,7 +12,7 @@
  * 21/12/2026  Chris Larkin  PO-11810      Initial creditor audit view test suite.
  */
 
--- OPAL-DB-UPGRADE {"id":"v_audit_creditor_accounts.create","candidate":"ddl/V1_87__create_v_audit_creditor_accounts.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_audit_creditor_accounts"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"creditor_audit.current"}}
+-- OPAL-DB-UPGRADE {"id":"v_audit_creditor_accounts.create","candidate":"ddl/V1_92__create_v_audit_creditor_accounts.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_audit_creditor_accounts"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"creditor_audit.current"}}
 
 \set ON_ERROR_STOP on
 BEGIN;
