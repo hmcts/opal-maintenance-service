@@ -12,7 +12,7 @@
  * 22/12/2026  Chris Larkin  PO-11799      Verify audit initialisation.
  */
 
--- OPAL-DB-UPGRADE {"id":"p_audit_initialise.create","candidate":"ddl/V1_93__create_p_audit_initialise.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"routine","identity":"public.p_audit_initialise(bigint,public.t_associated_record_type_enum)"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"audit_initialise.current"}}
+-- OPAL-DB-UPGRADE {"id":"p_audit_initialise.create","candidate":"ddl/V1_94__create_p_audit_initialise.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"routine","identity":"public.p_audit_initialise(bigint,public.t_associated_record_type_enum)"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"audit_initialise.current"}}
 
 \set ON_ERROR_STOP on
 BEGIN;
