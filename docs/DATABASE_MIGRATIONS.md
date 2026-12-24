@@ -177,19 +177,22 @@ change-history column headings. Keep continuation lines within each section
 together.
 
 New Maintenance stored procedures use the common explicit outer exception
-block. Preserve the embedded header above; the following separate body example
-uses `NULL` only as a placeholder for the routine's declared database work:
+block. Declare the fixed, schema-qualified procedure name once as
+`c_procedure_name`. Reuse it in business-error messages and handler notices.
+Preserve the embedded header above. In this body example, `NULL` stands for
+the routine's declared database work.
 
 ```sql
+DECLARE
+    c_procedure_name CONSTANT TEXT := '<schema>.<procedure_name>';
 BEGIN
     -- Perform the routine's declared database work.
     NULL;
 
 EXCEPTION
     WHEN OTHERS THEN
-        RAISE NOTICE
-            'Unexpected error in <schema>.<procedure_name>: SQLSTATE %',
-            SQLSTATE;
+        RAISE NOTICE 'Unexpected error in %: SQLSTATE %',
+            c_procedure_name, SQLSTATE;
 
         RAISE;
 END;
@@ -405,20 +408,34 @@ them to both functions and procedures; do not reformat applied migrations.
   non-default settings and verify the effective properties when replacing an
   existing routine.
 
-The outer handler has this shape when recognised business errors exist. Replace
-all angle-bracket placeholders, including each code, with evidenced values;
-this excerpt allocates no error codes:
+At the point of failure, use the constant from the procedure template in
+the message. Reserve `DETAIL` for additional, agreed diagnostics and omit it
+when there is nothing to add. Replace each code placeholder with its allocation
+from the RM database error register.
+
+```sql
+RAISE EXCEPTION USING
+    ERRCODE = '<allocated_code_1>',
+    MESSAGE = FORMAT('%s: Cannot save the record. A required value is missing.',
+        c_procedure_name),
+    DETAIL = 'The record type is required.';
+```
+
+In this example, every recognised message starts with the current procedure's
+fixed name. Print the SQLSTATE and the safe message once. If a recognised
+message can come from another procedure or omit the current name, include
+`c_procedure_name` explicitly in that notice. Unexpected errors always use the
+constant and SQLSTATE alone.
 
 ```sql
 EXCEPTION
     WHEN SQLSTATE '<allocated_code_1>' OR SQLSTATE '<allocated_code_2>' THEN
-        RAISE NOTICE 'Error in <schema>.<procedure_name>: SQLSTATE % - %',
-            SQLSTATE, SQLERRM;
+        RAISE NOTICE 'SQLSTATE % - %', SQLSTATE, SQLERRM;
 
         RAISE;
     WHEN OTHERS THEN
-        RAISE NOTICE 'Unexpected error in <schema>.<procedure_name>: SQLSTATE %',
-            SQLSTATE;
+        RAISE NOTICE 'Unexpected error in %: SQLSTATE %',
+            c_procedure_name, SQLSTATE;
 
         RAISE;
 END;
