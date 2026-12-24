@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_91__create_v_minor_creditor_accounts_summary.sql
+ * MODULE      : V1_94__create_v_minor_creditor_accounts_summary.sql
  *
  * DESCRIPTION : Expose Minor Creditor summaries and optional linked Respondents.
  *

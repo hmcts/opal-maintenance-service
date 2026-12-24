@@ -12,7 +12,7 @@
  * 22/12/2026  Senna Semakula-Buuza  PO-11816      Initial pgTAP test suite.
  */
 
--- OPAL-DB-UPGRADE {"id":"minor_creditor_accounts_summary.create","candidate":"ddl/V1_91__create_v_minor_creditor_accounts_summary.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_minor_creditor_accounts_summary"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"minor_creditor_accounts_summary.current"}}
+-- OPAL-DB-UPGRADE {"id":"minor_creditor_accounts_summary.create","candidate":"ddl/V1_94__create_v_minor_creditor_accounts_summary.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_minor_creditor_accounts_summary"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"minor_creditor_accounts_summary.current"}}
 \set ON_ERROR_STOP 1
 \if :{?opal_assertion_group}
 \else
