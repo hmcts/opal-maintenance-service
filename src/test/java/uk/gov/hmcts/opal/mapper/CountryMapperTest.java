@@ -38,7 +38,7 @@ class CountryMapperTest {
         assertThat(item.getDemonym()).isEqualTo("British");
         assertThat(item.getDateUsedFrom()).isEqualTo(LocalDate.of(1900, 1, 1));
         assertThat(item.getDateUsedTo()).isEqualTo(LocalDate.of(2099, 12, 31));
-        assertThat(item.getActive()).isTrue();
+        assertThat(item.isActive()).isTrue();
     }
 
     @Test
