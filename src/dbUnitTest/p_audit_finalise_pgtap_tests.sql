@@ -12,7 +12,7 @@
  * 23/12/2026  Chris Larkin  PO-11798      Verify audit finalisation.
  */
 
--- OPAL-DB-UPGRADE {"id":"p_audit_finalise.create","candidate":"ddl/V1_95__create_p_audit_finalise.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"routine","identity":"public.p_audit_finalise(bigint,public.t_associated_record_type_enum,smallint,character varying,character varying)"}],"replaced":[]},"preserve":{"rows":["public.amendments","public.amendment_fields"],"tables":[],"routines":[],"enums":[],"sequences":["public.amendment_id_seq"]},"assertion":"audit_finalise.current"}}
+-- OPAL-DB-UPGRADE {"id":"p_audit_finalise.create","candidate":"ddl/V1_96__create_p_audit_finalise.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"routine","identity":"public.p_audit_finalise(bigint,public.t_associated_record_type_enum,smallint,character varying,character varying)"}],"replaced":[]},"preserve":{"rows":["public.amendments","public.amendment_fields"],"tables":[],"routines":[],"enums":[],"sequences":["public.amendment_id_seq"]},"assertion":"audit_finalise.current"}}
 
 \set ON_ERROR_STOP on
 BEGIN;
