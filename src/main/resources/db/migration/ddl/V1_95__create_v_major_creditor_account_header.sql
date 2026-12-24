@@ -1,7 +1,7 @@
 /**
  * OPAL Program
  *
- * MODULE      : V1_94__create_v_major_creditor_account_header.sql
+ * MODULE      : V1_95__create_v_major_creditor_account_header.sql
  *
  * DESCRIPTION : Return Major Creditor account headers and the amount awaiting payout.
  *

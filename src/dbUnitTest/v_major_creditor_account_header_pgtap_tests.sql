@@ -12,7 +12,7 @@
  * 21/12/2026  Kamil Abdulsalam  PO-11813      Create the owning view test suite.
  */
 
--- OPAL-DB-UPGRADE {"id":"major_creditor_account_header.create","candidate":"ddl/V1_94__create_v_major_creditor_account_header.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_major_creditor_account_header"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"major_creditor_account_header.current"}}
+-- OPAL-DB-UPGRADE {"id":"major_creditor_account_header.create","candidate":"ddl/V1_95__create_v_major_creditor_account_header.sql","scope":"both","data":"migration-created-only","contract":{"type":"additive","objects":{"created":[{"kind":"view","identity":"public.v_major_creditor_account_header"}],"replaced":[]},"preserve":{"rows":[],"tables":[],"routines":[],"enums":[],"sequences":[]},"assertion":"major_creditor_account_header.current"}}
 
 \set ON_ERROR_STOP on
 BEGIN;
