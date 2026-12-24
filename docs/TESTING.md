@@ -1573,8 +1573,8 @@ retained comparison inventory plus the complete incoming batch.
 
 New registrations and changes to an owning suite or a declared dependency
 select the affected scenarios. Gradle includes the owning suite and candidate
-migration automatically. Declare any other file that can independently trigger
-the upgrade or needs a fingerprint the runner does not already capture.
+migration automatically. Apply the shared rule in
+[Upgrade declarations for new views, procedures and functions](#upgrade-declarations-for-new-views-procedures-and-functions).
 See [Ordinary view creation](#ordinary-view-creation) for an example.
 Shared infrastructure changes require full replay even when a consumer itself
 is unchanged.
@@ -1751,8 +1751,8 @@ as sorted `ROW_TO_JSON(row)::TEXT` strings: source JSON text, duplicate keys,
 whitespace and row multiplicity are preserved rather than normalised. Catalogue
 snapshots and observations exclude framework-owned state. Declare only relevant
 scope, keeping every required relationship and predecessor invariant covered.
-For [ordinary view creation](#ordinary-view-creation), all five arrays are
-empty by default.
+See [Upgrade declarations for new views, procedures and functions](#upgrade-declarations-for-new-views-procedures-and-functions)
+for the default scope.
 
 Data contracts may additionally declare `observe` with exactly two arrays,
 `rows` and `sequences`, for example:
@@ -1835,6 +1835,32 @@ are fingerprinted; declare any further historical assertion dependencies in
 `inputs`. Malformed contracts, unsupported categories, missing files, unknown or
 duplicate fields, and symlink paths fail before target creation.
 
+##### Upgrade declarations for new views, procedures and functions
+
+For a migration that only creates an ordinary view, procedure or function,
+including optional comments, start with no `inputs` property and all five
+`preserve` arrays empty. Use the additive contract, list the created object
+with its schema and include the input types for a routine.
+
+Gradle tracks the candidate migration and its owning pgTAP suite automatically.
+Add an input only when a change to that file must independently trigger this
+upgrade and the runner does not already select it. Retain any separately
+required fingerprint that the runner would otherwise miss. Flyway applies
+prerequisites in version order. Omit migration paths that simply define objects
+used by the view, routine or fixtures.
+
+Add a preservation check only for an existing object or data that must remain
+unchanged **during installation**. Use the owning pgTAP tests to check what
+happens when the routine runs or the view is queried.
+
+During planning and review, explain what each extra input or preservation check
+protects. Group entries that share a reason. Remove entries without a specific
+reason. Keep fresh and predecessor upgrade coverage in both applicable
+profiles.
+
+Assess replacements, materialised views, grants, data changes and other schema
+changes separately.
+
 ##### Ordinary view creation
 
 Use this guidance when a migration only creates an ordinary view and optionally
@@ -1843,19 +1869,9 @@ grants, data changes and other schema changes separately.
 
 Register the migration once in the owning pgTAP suite. Use `scope: "both"` and
 an `additive` contract. List the schema-qualified view in `objects.created`
-and leave `objects.replaced` empty.
+and leave `objects.replaced` empty. Apply the shared selection and preservation
+rules above.
 
-- **Preservation.** Keep all five `preserve` arrays empty by default. Reading a
-  table, returning an enum or using a sequence in a fixture does not by itself
-  justify a snapshot. If a requirement calls for an existing object or its
-  data to remain unchanged, name it in the relevant array and explain what
-  the comparison protects.
-- **Selection.** Omit `inputs` when the automatic inputs are sufficient.
-  For example, a change to a separate fixture file used by the suite may need
-  to trigger this upgrade. Include that path if the runner does not already
-  select it. Do not list immutable migrations solely because they created
-  objects used by the view or its fixtures. Flyway applies the prerequisites
-  in version order and the runner already fingerprints the migration files.
 - **Verification.** Keep fresh installation and predecessor upgrade coverage
   in both applicable profiles. The shared runner checks that the view is absent
   before the upgrade and present afterwards. Reuse the same pgTAP assertions
