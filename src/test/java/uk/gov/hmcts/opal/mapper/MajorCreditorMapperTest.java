@@ -6,8 +6,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import org.openapitools.jackson.nullable.JsonNullable;
-import uk.gov.hmcts.opal.entity.CountryEntity;
 import uk.gov.hmcts.opal.entity.MajorCreditorEntity;
+import uk.gov.hmcts.opal.repository.MajorCreditorWithAccount;
 
 @DisplayName("PO-10254 MajorCreditorMapper")
 class MajorCreditorMapperTest {
@@ -15,12 +15,7 @@ class MajorCreditorMapperTest {
     private final MajorCreditorMapper mapper = Mappers.getMapper(MajorCreditorMapper.class);
 
     @Test
-    void mapsEveryFieldAndIncludesAnInactiveCountry() {
-        CountryEntity country = CountryEntity.builder()
-            .countryId(101L)
-            .countryName("France")
-            .active(false)
-            .build();
+    void mapsEveryFieldUsingProjectedCountry() {
         MajorCreditorEntity entity = MajorCreditorEntity.builder()
             .majorCreditorId(901L)
             .businessUnitId((short) 77)
@@ -32,14 +27,16 @@ class MajorCreditorMapperTest {
             .addressLine4("County")
             .addressLine5("Region")
             .postcode("AB1 2CD")
-            .country(country)
             .contactName("Contact")
             .contactEmail("contact@example.test")
             .active(true)
             .centralAuthority(false)
             .build();
 
-        var item = mapper.toReferenceDataItem(entity);
+        var item = mapper.toReferenceDataItem(new MajorCreditorWithAccount(
+                entity, 101L, "France", 5000000201L, "00201A"));
+        assertThat(item.getCreditorAccountId()).isEqualTo(JsonNullable.of(5000000201L));
+        assertThat(item.getAccountNumber()).isEqualTo(JsonNullable.of("00201A"));
 
         assertThat(item.getMajorCreditorId()).isEqualTo(901L);
         assertThat(item.getBusinessUnitId()).isEqualTo((short) 77);
@@ -71,7 +68,9 @@ class MajorCreditorMapperTest {
             .centralAuthority(true)
             .build();
 
-        var item = mapper.toReferenceDataItem(entity);
+        var item = mapper.toReferenceDataItem(new MajorCreditorWithAccount(entity, null, null, null, null));
+        assertThat(item.getCreditorAccountId()).isEqualTo(JsonNullable.of(null));
+        assertThat(item.getAccountNumber()).isEqualTo(JsonNullable.of(null));
 
         assertThat(item.getAddressLine2()).isEqualTo(JsonNullable.of(null));
         assertThat(item.getAddressLine3()).isEqualTo(JsonNullable.of(null));

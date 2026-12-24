@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static uk.gov.hmcts.opal.entity.CreditorAccountType.MJ;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -28,6 +29,7 @@ import uk.gov.hmcts.opal.BaseIntegrationTest;
 import uk.gov.hmcts.opal.entity.CountryEntity;
 import uk.gov.hmcts.opal.entity.MajorCreditorEntity;
 import uk.gov.hmcts.opal.repository.MajorCreditorRepository;
+import uk.gov.hmcts.opal.repository.MajorCreditorWithAccount;
 import uk.hmcts.zephyr.automation.junit5.annotations.JiraEpic;
 import uk.hmcts.zephyr.automation.junit5.annotations.JiraStory;
 
@@ -176,8 +178,8 @@ class MajorCreditorControllerIntegrationTest extends BaseIntegrationTest {
             .active(true)
             .centralAuthority(false)
             .build();
-        when(repository.findMajorCreditors((short) 77, false, true))
-            .thenReturn(List.of(creditor));
+        when(repository.findMajorCreditors((short) 77, false, true, MJ))
+            .thenReturn(List.of(new MajorCreditorWithAccount(creditor, 101L, "France", 5000000201L, "00201A")));
 
         mockMvc.perform(get("/major-creditors")
                 .param("business_unit_id", "77")
@@ -187,6 +189,8 @@ class MajorCreditorControllerIntegrationTest extends BaseIntegrationTest {
             .andExpect(status().isOk())
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.count").value(1))
+            .andExpect(jsonPath("$.refData[0].creditor_account_id").value(5000000201L))
+            .andExpect(jsonPath("$.refData[0].account_number").value("00201A"))
             .andExpect(jsonPath("$.refData[0].major_creditor_id").value(901))
             .andExpect(jsonPath("$.refData[0].business_unit_id").value(77))
             .andExpect(jsonPath("$.refData[0].major_creditor_code").value("0123"))
@@ -204,7 +208,7 @@ class MajorCreditorControllerIntegrationTest extends BaseIntegrationTest {
             .andExpect(jsonPath("$.refData[0].active").value(true))
             .andExpect(jsonPath("$.refData[0].central_authority").value(false));
 
-        verify(repository).findMajorCreditors((short) 77, false, true);
+        verify(repository).findMajorCreditors((short) 77, false, true, MJ);
     }
 
     @Test
@@ -220,8 +224,8 @@ class MajorCreditorControllerIntegrationTest extends BaseIntegrationTest {
             .active(true)
             .centralAuthority(false)
             .build();
-        when(repository.findMajorCreditors((short) 77, null, null))
-            .thenReturn(List.of(creditor));
+        when(repository.findMajorCreditors((short) 77, null, null, MJ))
+            .thenReturn(List.of(new MajorCreditorWithAccount(creditor, null, null, null, null)));
 
         mockMvc.perform(get("/major-creditors")
                 .param("business_unit_id", "77")
@@ -232,10 +236,23 @@ class MajorCreditorControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    @JiraStory("PO-12595")
+    @JiraEpic("PO-6508")
+    void returnsLinkedAccountForUnfilteredSearchUnit() throws Exception {
+        var reference = MajorCreditorEntity.builder().majorCreditorId(901L).businessUnitId((short) 44).build();
+        when(repository.findMajorCreditors((short) 44, null, null, MJ))
+            .thenReturn(List.of(new MajorCreditorWithAccount(reference, null, null, 5000000201L, "00201A")));
+
+        mockMvc.perform(get("/major-creditors").param("business_unit_id", "44").with(user("test-user")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.refData[0].creditor_account_id").value(5000000201L));
+    }
+
+    @Test
     @JiraStory("PO-10254")
     @JiraEpic("PO-6506")
     void returnsZeroCountAndEmptyArray() throws Exception {
-        when(repository.findMajorCreditors((short) 77, null, null)).thenReturn(List.of());
+        when(repository.findMajorCreditors((short) 77, null, null, MJ)).thenReturn(List.of());
 
         mockMvc.perform(get("/major-creditors")
                 .param("business_unit_id", "77")

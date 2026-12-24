@@ -34,6 +34,12 @@ public class DraftCasefileSqlCaptureConfiguration {
             statements.clear();
         }
 
+        public List<String> selects() {
+            return statements.stream()
+                .filter(sql -> sql.toLowerCase(Locale.ROOT).matches("(?s).*\\bselect\\b.*"))
+                .toList();
+        }
+
         public List<String> draftSelects() {
             return statements.stream()
                 .filter(sql -> sql.toLowerCase(Locale.ROOT).contains("from draft_casefiles"))
