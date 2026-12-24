@@ -122,6 +122,8 @@ For tables, columns, constraints, types and enums, indexes, sequences, and data 
 
 When a view, stored procedure, or function is replaced or recreated, carry forward its trustworthy object history from the latest authoritative migration or consolidated baseline and append one row for the new change. A new view, stored procedure, or function starts with one current change row.
 
+A change row records a ticket's delivered change, not each commit. Until the migration merges, update that ticket's existing row in place, keeping its date, rather than appending rows for review fixes, renumbering or rebases.
+
 Earlier Flyway migrations remain immutable. Never invent, reconstruct, renumber, or silently normalise missing or ambiguous history. Raise any history gap for review before finalising the new migration.
 
 ### Standard migration and view template
