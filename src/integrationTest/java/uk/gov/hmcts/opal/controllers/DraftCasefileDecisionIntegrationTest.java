@@ -51,6 +51,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.clearInvocations;
@@ -343,19 +344,32 @@ class DraftCasefileDecisionIntegrationTest extends BaseIntegrationTest {
         assertThat(output.getAll().substring(start))
             .contains(JSON.readTree(response).path("operation_id").asString()).doesNotContain(PRIVATE);
         assertThat(row(id)).isEqualTo(before);
-        verifyNoInteractions(logging);
+        var order = inOrder(logging, publisher);
+        order.verify(logging, times(2)).personalDataAccessLogAsync(any());
+        order.verify(publisher).publish(any());
     }
 
-    @Test
-    @JiraStory("PO-10631")
+    @ParameterizedTest
+    @CsvSource({"PUBLISHING_PENDING,true", "REJECTED,false", "DELETED,false"})
+    @JiraStory("PO-11857")
     @JiraEpic("PO-10817")
-    void loggingFailureDoesNotChangeCommittedDecision(CapturedOutput output) throws Exception {
+    void loggingFailureRollsBackDecisionWithoutSendingPublication(String target, boolean laterCategory,
+                                                                  CapturedOutput output) throws Exception {
         long id = draft("SUBMITTED");
-        when(logging.personalDataAccessLogAsync(any())).thenThrow(new IllegalStateException(PRIVATE));
-        int start = output.getAll().length();
-        mockMvc.perform(request(id, body("REJECTED"))).andExpect(status().isOk());
-        assertThat(row(id).get("casefile_status")).isEqualTo("REJECTED");
-        assertThat(output.getAll().substring(start)).doesNotContain(PRIVATE);
+        Map<String, Object> before = row(id);
+        if (laterCategory) {
+            when(logging.personalDataAccessLogAsync(any())).thenReturn(true)
+                .thenThrow(new IllegalStateException(PRIVATE));
+        } else {
+            when(logging.personalDataAccessLogAsync(any())).thenReturn(false);
+        }
+        final int start = output.getAll().length();
+        final String response = DraftCasefileHttpFixture.pdplUnavailable(mockMvc.perform(request(id, body(target))));
+        assertThat(row(id)).isEqualTo(before);
+        verifyNoInteractions(publisher);
+        verify(logging, times(laterCategory ? 2 : 1)).personalDataAccessLogAsync(any());
+        assertPrivateValuesAbsent(response);
+        assertPrivateValuesAbsent(output.getAll().substring(start));
     }
 
     private void assertRefusedDecision(long id, MockHttpServletRequestBuilder request, int expected,

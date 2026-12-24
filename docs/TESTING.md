@@ -450,7 +450,7 @@ The ticket's acceptance criteria are covered as follows:
 
 | Acceptance criterion | Deployed functional coverage | Supporting integration coverage |
 | --- | --- | --- |
-| Create a submitted Draft Casefile with backend identity, submitter, snapshot and timeline | Authorised create example checks the POST response | `createsCommittedDraftWithUnchangedJsonDerivedDataAndAfterCommitLogs` verifies the committed row and derived JSON |
+| Create a submitted Draft Casefile with backend identity, submitter, snapshot and timeline | Authorised create example checks the POST response | `createsCommittedDraftWithUnchangedJsonDerivedDataAndAuditLogs` verifies the committed row, derived JSON and matching audit identifiers |
 | Reject creation without Business Unit permission | Permission-denied example | `DraftCasefileAuthenticationIntegrationTest` verifies denied creation leaves no row |
 | Reject unknown, inactive or out-of-date references | Unknown application, inactive country and historical country examples | `rejectsBadReferenceWithoutRowOrLog` verifies rejected validation leaves no row; validator tests cover reference rules |
 | Return a correlated failure without retaining a partial Draft Casefile, snapshot or timeline | No deployed failure injection | `rollsBackSavedRowWhenPersistenceFails` verifies correlated 500/503 problems, absent success fields, row rollback and no publication in the same request |
@@ -829,13 +829,13 @@ publication validation. Live glue never sends a JMS message, invokes a fake
 provider, or registers a publication-evidence observation. Ordinary GET does
 not require publication-journal registration.
 
-| Acceptance criterion | Live HTTP journeys (3 instances) | Real-provider orchestration integration (6 instances) | Opt-in real broker (5 instances) |
+| Acceptance criterion | Live HTTP journeys (3 instances) | Real-provider orchestration integration (7 instances) | Opt-in real broker (5 instances) |
 | --- | --- | --- | --- |
 | AC1: publish all account identities and preserve approval details | Two success examples assert complete snapshot identities, independent account-number checksum, exact minor sequences, immutable input/approval/history, advanced strong ETag and stable read | `publishesCompleteGraph` with zero/two minors verifies the complete committed graph, typed children and reservations | `fullGraphIsCommittedBeforeActualJmsCommit` reads committed graph before the real session commit |
 | AC2: terminal failure preserves approval without partial publication | One failure example asserts the exact original null-identity snapshot, safe fixed message, top-level `validated_date`, immutable input/history and stable read | `terminalFailureCommitsAfterProcessingRollback` and `failureRecordingOutageRetriesUntilTerminalCommit` require a real provider return before injected failure, no partial graph and a separately committed failed draft | `terminalRollbackAndDistinctFailureCommitPrecedeJmsCommit` verifies rollback and committed failure before settlement |
 | AC3: transient failures retry and duplicate delivery is idempotent | No live failure injection or broker-delivery assertion | `transientFailureRetriesThenDuplicateIsNoOp` and `separatePublishedDeliveryIsIdempotent` verify rollback/retry and one committed graph | `onePostProviderTransientRollsBackThenHigherDeliveryCountPublishes`, `databaseCommitBeforeCallbackFaultRollsBackJmsAndDuplicateCreatesOneGraph` and `repeatedPostProviderTransientReachesExactDeadLetterLimitWithNoGraph` verify real rollback/redelivery, the DB-committed/JMS-uncommitted duplicate window and exact configured dead-letter limit |
 
-The six controlled instances are in `DraftCasefilePublicationQaIntegrationTest`;
+The seven controlled instances are in `DraftCasefilePublicationQaIntegrationTest`;
 the five actual-broker cases are in
 `DraftCasefilePublicationBrokerQaIntegrationTest`. Helper JUnit tests prove glue,
 assertion, graph-observation or settlement-container boundaries only. They do
@@ -938,7 +938,7 @@ RUN_SERVICE_BUS_TESTS=true ./gradlew --offline integration --tests 'uk.gov.hmcts
 Supply the dedicated queue, actual delivery limit and managed connection
 settings through the environment before the broker command. Offline controls
 dependency resolution, not HTTP or broker execution. Record exact helper counts,
-three live results, six provider results and five broker results separately,
+three live results, seven provider results and five broker results separately,
 including failed stages, skips, safe retained cleanup ledger and prerequisites.
 Common and Backend Definition of Done remain **Not Agent Complete** until all
 applicable required checks actually pass. Authored tests, dry discovery and
@@ -1053,10 +1053,10 @@ connection settings. For a disposable emulator exposed on a mapped port,
 ./gradlew integration --tests '*DraftCasefileQueueIntegrationTest'
 ```
 
-These tests consume their synthetic messages from the dedicated queue. They prove
-persistent publication of the four-field approval message, bounded connection failure,
-and that an accepted
-message survives a later database rollback without successful-decision logging.
+These tests use a controlled audit publisher and consume synthetic publication
+messages from the dedicated queue. They verify persistent publication of the
+four-field approval message, bounded connection failure, and late database
+rollback after successful audit submission and broker acceptance of the publication message.
 Do not point them at an application queue. Remove the test queue or disposable
 emulator after the run; keep credentials out of files and command arguments.
 

@@ -4,10 +4,13 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.annotation.Order;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import uk.gov.hmcts.opal.exception.ResourceConflictException;
 import uk.gov.hmcts.opal.entity.DraftCasefileStatus;
 import uk.gov.hmcts.opal.generated.model.CasefileType;
@@ -15,6 +18,7 @@ import uk.gov.hmcts.opal.generated.model.DraftCasefileReplaceRequest;
 import uk.gov.hmcts.opal.generated.model.DraftCasefileUpdateRequest;
 import uk.gov.hmcts.opal.service.messaging.DraftCasefileQueuePublisher;
 import uk.gov.hmcts.opal.service.messaging.DraftCasefileQueueMessage;
+import uk.gov.hmcts.opal.service.messaging.DraftCasefileQueueMessageValidator;
 import uk.gov.hmcts.opal.validator.IfMatchValidator;
 import uk.gov.hmcts.opal.authorisation.MaintenanceUser;
 import uk.gov.hmcts.opal.authorisation.MaintenanceUserService;
@@ -73,6 +77,7 @@ public class DraftCasefileService {
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final DraftCasefileQueuePublisher queuePublisher;
+    private final DraftCasefileQueueMessageValidator queueMessageValidator;
 
     @Transactional
     public VersionedResponse<DraftCasefileAddResponse> addDraftCasefile(DraftCasefileAddRequest request) {
@@ -80,7 +85,7 @@ public class DraftCasefileService {
             request.getBusinessUnitId(), CREATE_MANAGE_DRAFT_CASEFILES);
         validator.validate(request);
         Instant submittedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        DraftCasefileEntity entity = repository.save(mapper.toEntity(request, user, submittedAt));
+        DraftCasefileEntity entity = repository.saveAndFlush(mapper.toEntity(request, user, submittedAt));
         DraftCasefileAddResponse response = addResponseMapper.toResponse(entity);
         eventPublisher.publishEvent(new DraftCasefilePersonalDataEvent(Operation.SUBMISSION,
             entity.getDraftCasefileId(), user.userId(), user.ipAddress(), submittedAt,
@@ -157,14 +162,21 @@ public class DraftCasefileService {
         DraftCasefilePersonalDataEvent event = new DraftCasefilePersonalDataEvent(
             operation, id, user.userId(), user.ipAddress(), decidedAt,
             participantCategoryResolver.resolveDecision(response.getCasefile()));
-        VersionedResponse<DraftCasefileGetResponse> result =
-            new VersionedResponse<>(response, saved.getVersionNumber());
         if (saved.getCasefileStatus() == DraftCasefileStatus.PUBLISHING_PENDING) {
-            queuePublisher.publish(new DraftCasefileQueueMessage(id, user.userId(), user.ipAddress(),
-                decidedAt.toString()));
+            DraftCasefileQueueMessage message =
+                new DraftCasefileQueueMessage(id, user.userId(), user.ipAddress(), decidedAt.toString());
+            queueMessageValidator.validateAuditContext(message);
+            eventPublisher.publishEvent(message);
         }
         eventPublisher.publishEvent(event);
-        return result;
+        return new VersionedResponse<>(response, saved.getVersionNumber());
+    }
+
+    // Send the publication message only after the audit listener has completed.
+    @Order(1)
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = false)
+    public void publishApprovedDraft(DraftCasefileQueueMessage message) {
+        queuePublisher.publish(message);
     }
 
     @Transactional(readOnly = true)

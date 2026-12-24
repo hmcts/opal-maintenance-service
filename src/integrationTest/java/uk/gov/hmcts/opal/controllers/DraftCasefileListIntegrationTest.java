@@ -403,18 +403,19 @@ class DraftCasefileListIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     @JiraStory("PO-10620")
     @JiraEpic("PO-10817")
-    void failedPublisherStillReturnsSummariesAndAttemptsEveryCategory(boolean throwsException, CapturedOutput output)
+    void failedPublisherReturns503WithoutDisclosingSummaries(boolean throwsException, CapturedOutput output)
         throws Exception {
         if (throwsException) {
-            when(logging.personalDataAccessLogAsync(any()))
+            when(logging.personalDataAccessLogAsync(any())).thenReturn(true)
                 .thenThrow(new IllegalStateException("SYNTHETIC_PRIVATE_LIST_VALUE"));
         } else {
-            when(logging.personalDataAccessLogAsync(any())).thenReturn(false);
+            when(logging.personalDataAccessLogAsync(any())).thenReturn(true, false);
         }
         int start = output.getAll().length();
-        var response = perform(listRequest(false, CREATE_MANAGE_DRAFT_CASEFILES));
-        assertThat(response.get("count").longValue()).isEqualTo(6);
-        verify(logging, times(3)).personalDataAccessLogAsync(any());
+        String response = DraftCasefileHttpFixture.pdplUnavailable(
+            mockMvc.perform(listRequest(false, CREATE_MANAGE_DRAFT_CASEFILES)));
+        verify(logging, times(2)).personalDataAccessLogAsync(any());
+        assertThat(response).doesNotContain("SYNTHETIC_PRIVATE_LIST_VALUE", "Synthetic R");
         assertThat(output.getAll().substring(start)).doesNotContain("SYNTHETIC_PRIVATE_LIST_VALUE", "Synthetic R");
     }
 

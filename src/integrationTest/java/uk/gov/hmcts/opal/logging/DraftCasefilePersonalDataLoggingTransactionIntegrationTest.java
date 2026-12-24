@@ -25,7 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import uk.gov.hmcts.opal.BaseIntegrationTest;
 import uk.gov.hmcts.opal.authorisation.MaintenanceUser;
-import uk.gov.hmcts.opal.entity.DraftCasefileEntity;
+import uk.gov.hmcts.opal.common.exception.DownstreamServiceUnavailableException;
 import uk.gov.hmcts.opal.event.DraftCasefileListPersonalDataEvent;
 import uk.gov.hmcts.opal.event.DraftCasefilePersonalDataEvent.Operation;
 import uk.gov.hmcts.opal.event.DraftCasefilePersonalDataEvent.ParticipantCategory;
@@ -47,7 +47,6 @@ import uk.hmcts.zephyr.automation.junit5.annotations.JiraStory;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +54,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -104,15 +103,14 @@ class DraftCasefilePersonalDataLoggingTransactionIntegrationTest extends BaseInt
     @Test
     @JiraStory("PO-10252")
     @JiraEpic("PO-6506")
-    void publishesOnlyAfterCommitAndCommittedDraftIsVisibleInANewTransaction() {
+    void auditsBeforeDraftIsVisibleInANewTransaction() {
         AtomicInteger verifiedReads = new AtomicInteger();
         when(logging.personalDataAccessLogAsync(any())).thenAnswer(invocation -> {
             PersonalDataProcessingLogDetails details = invocation.getArgument(0);
             TransactionTemplate independentRead = new TransactionTemplate(transactionManager);
             independentRead.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
             independentRead.executeWithoutResult(transaction -> {
-                DraftCasefileEntity saved = repository.findById(savedId).orElseThrow();
-                assertThat(saved.getCreatedDate().toInstant(ZoneOffset.UTC)).isEqualTo(SUBMITTED);
+                assertThat(repository.findById(savedId)).isEmpty();
                 assertThat(details.getIndividuals().getFirst().getIdentifier()).isEqualTo(savedId.toString());
                 assertThat(details.getCreatedAt().toInstant()).isEqualTo(SUBMITTED);
                 verifiedReads.incrementAndGet();
@@ -125,6 +123,7 @@ class DraftCasefilePersonalDataLoggingTransactionIntegrationTest extends BaseInt
         });
         verify(logging, times(4)).personalDataAccessLogAsync(any());
         assertThat(verifiedReads).hasValue(4);
+        assertThat(repository.findById(savedId)).isPresent();
     }
 
     @Test
@@ -144,7 +143,7 @@ class DraftCasefilePersonalDataLoggingTransactionIntegrationTest extends BaseInt
     @Test
     @JiraStory("PO-10630")
     @JiraEpic("PO-10817")
-    void resubmissionPublishesOnlyAfterCommit() {
+    void resubmissionAuditsAtCommitBoundary() {
         when(logging.personalDataAccessLogAsync(any())).thenReturn(true);
         new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
             events.publishEvent(resubmissionEvent());
@@ -179,7 +178,7 @@ class DraftCasefilePersonalDataLoggingTransactionIntegrationTest extends BaseInt
     @Test
     @JiraStory("PO-10616")
     @JiraEpic("PO-10817")
-    void viewPublishesOnlyAfterReadOnlyTransactionCommits() {
+    void viewAuditsAtReadOnlyCommitBoundary() {
         when(logging.personalDataAccessLogAsync(any())).thenReturn(true);
         TransactionTemplate readOnly = new TransactionTemplate(transactionManager);
         readOnly.setReadOnly(true);
@@ -199,7 +198,7 @@ class DraftCasefilePersonalDataLoggingTransactionIntegrationTest extends BaseInt
     @Test
     @JiraStory("PO-10616")
     @JiraEpic("PO-10817")
-    void viewWithMultipleIndividualsPerCategoryLogsDraftIdentifierOnceAfterCommit() {
+    void viewWithMultipleIndividualsPerCategoryLogsDraftIdentifierOnce() {
         var casefile = JsonMapper.builder().build().readTree("""
             {"minor_creditors":[
               {"party_details":{"individual_details":{"surname":"Synthetic One"}},
@@ -266,18 +265,18 @@ class DraftCasefilePersonalDataLoggingTransactionIntegrationTest extends BaseInt
     @ValueSource(booleans = {false, true})
     @JiraStory("PO-10252")
     @JiraEpic("PO-6506")
-    void publisherFailurePreservesCommittedDraftAndProcessesLaterCategories(boolean throwsException) {
+    void publisherFailureRollsBackDraftAndStopsAudit(boolean throwsException) {
         if (throwsException) {
             when(logging.personalDataAccessLogAsync(any())).thenThrow(new IllegalStateException("Synthetic failure"));
         } else {
             when(logging.personalDataAccessLogAsync(any())).thenReturn(false);
         }
-        assertThatCode(() -> new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
             saveDraftAndPublish();
             verifyNoInteractions(logging);
-        })).doesNotThrowAnyException();
-        assertThat(repository.findById(savedId)).isPresent();
-        verify(logging, times(4)).personalDataAccessLogAsync(any());
+        })).isInstanceOf(DownstreamServiceUnavailableException.class).hasNoCause();
+        assertThat(repository.findById(savedId)).isEmpty();
+        verify(logging).personalDataAccessLogAsync(any());
     }
 
     @Test
@@ -299,9 +298,10 @@ class DraftCasefilePersonalDataLoggingTransactionIntegrationTest extends BaseInt
         appender.start();
         root.addAppender(appender);
         try {
-            listener.onPersonalDataAccess(new DraftCasefilePersonalDataEvent(Operation.SUBMISSION,
-                987654321L, 987654322L, "192.0.2.77", SUBMITTED,
-                Set.of(ParticipantCategory.RESPONDENT)));
+            assertThatThrownBy(() -> listener.onPersonalDataAccess(
+                new DraftCasefilePersonalDataEvent(Operation.SUBMISSION, 987654321L, 987654322L,
+                    "192.0.2.77", SUBMITTED, Set.of(ParticipantCategory.RESPONDENT))))
+                .isInstanceOf(DownstreamServiceUnavailableException.class).hasNoCause();
             verify(jms, times(properties.maxRetries())).convertAndSend(eq("synthetic-pdpo"), any(),
                 any(MessagePostProcessor.class));
             assertThat(properties.retryDelay()).isEqualTo(Duration.ZERO);
@@ -350,7 +350,7 @@ class DraftCasefilePersonalDataLoggingTransactionIntegrationTest extends BaseInt
     @Test
     @JiraStory("PO-10620")
     @JiraEpic("PO-10817")
-    void listEventPublishesOnlyAfterReadOnlyCommit() {
+    void listEventAuditsAtReadOnlyCommitBoundary() {
         when(logging.personalDataAccessLogAsync(any())).thenReturn(true);
         var event = new DraftCasefileListPersonalDataEvent(99L, "192.0.2.1", SUBMITTED,
             Map.of(ParticipantCategory.RESPONDENT, List.of(123L, 456L)));

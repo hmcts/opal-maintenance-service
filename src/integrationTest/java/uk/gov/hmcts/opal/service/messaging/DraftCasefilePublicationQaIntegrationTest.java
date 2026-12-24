@@ -187,6 +187,28 @@ class DraftCasefilePublicationQaIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    @JiraStory("PO-11857")
+    @JiraEpic("PO-10817")
+    void auditFailureRollsBackPublicationAndRedeliveryCreatesOneGraph() {
+        approve(true);
+        doReturn(false).when(logging).personalDataAccessLogAsync(any());
+        assertRetry(deliver());
+        requireProviderReturn(1, false);
+        assertPending();
+        transactions.assertRolledBack("processing");
+        verifyNoInteractions(failures);
+
+        when(logging.personalDataAccessLogAsync(any())).thenAnswer(invocation -> {
+            publicationLogs.add(invocation.getArgument(0));
+            return true;
+        });
+        assertTrue(deliver() == null, "Redelivery must complete publication");
+        requireProviderReturn(2, false);
+        assertPublished();
+        assertDuplicate(2);
+    }
+
+    @Test
     @JiraStory("PO-10621")
     @JiraEpic("PO-10817")
     void separatePublishedDeliveryIsIdempotent() {
@@ -237,11 +259,8 @@ class DraftCasefilePublicationQaIntegrationTest extends BaseIntegrationTest {
             if (!details.getBusinessIdentifier().startsWith("Publish Approved Casefile - ")) {
                 return true;
             }
-            transactions.assertCommitted("processing");
-            assertEquals(DraftCasefileStatus.PUBLISHED, fixture.committed(owned.id()).getCasefileStatus(),
-                "Publication PDPL must follow independently visible commit");
-            graph.assertPublished(owned.graphBefore(), fixture.committed(owned.id()),
-                owned.approved().get("casefile"));
+            assertEquals(DraftCasefileStatus.PUBLISHING_PENDING, fixture.committed(owned.id()).getCasefileStatus(),
+                "Publication must remain uncommitted while the audit is submitted");
             publicationLogs.add(details);
             return true;
         });

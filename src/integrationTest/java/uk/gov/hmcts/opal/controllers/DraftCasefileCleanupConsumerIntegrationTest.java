@@ -161,17 +161,15 @@ class DraftCasefileCleanupConsumerIntegrationTest extends BaseIntegrationTest {
             if (transportFailure) {
                 throw new UncategorizedJmsException("Synthetic uncertain send");
             }
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void beforeCommit(boolean readOnly) {
-                    throw new IllegalStateException("Synthetic approval rollback");
-                }
-            });
             return null;
         }).when(publisher).publish(any());
+        if (!transportFailure) {
+            simulateRollbackAfterPublication();
+        }
         approve(id, transportFailure ? 503 : 500);
         assertThat(accepted.get()).isNotNull();
         assertThat(drafts.findById(id).orElseThrow().getCasefileStatus()).isEqualTo(DraftCasefileStatus.SUBMITTED);
+        clearInvocations(logging);
         consumer.consume(JSON.writeValueAsString(accepted.get()));
         cleanup(id);
         consumer.consume(JSON.writeValueAsString(accepted.get()));
@@ -273,6 +271,18 @@ class DraftCasefileCleanupConsumerIntegrationTest extends BaseIntegrationTest {
         } finally {
             release.countDown();
         }
+    }
+
+    private void simulateRollbackAfterPublication() {
+        doAnswer(invocation -> {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void beforeCommit(boolean readOnly) {
+                    throw new IllegalStateException("Synthetic approval rollback");
+                }
+            });
+            return repositoryDelegate.answer(invocation);
+        }).when(drafts).saveAndFlush(any());
     }
 
     private void awaitBlockedDraftLocks(int count) {
